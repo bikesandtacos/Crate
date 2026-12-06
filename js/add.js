@@ -4,6 +4,9 @@ import { askClaude, parseJSON, photoToBase64, IDENTIFY_SYSTEM } from './ai.js';
 
 // Flow state survives tab switches.
 const flow = { photos: [], info: null, cands: null, chosen: null, busy: '', advice: '', added: null };
+export function prefillAdd(info, photos) {
+  Object.assign(flow, { photos: photos || [], info: { ...blankInfo(), ...info, catalog_numbers: info.catalog_numbers || [], matrix_runout: info.matrix_runout || [] }, cands: null, chosen: null, advice: info.advice || '', autoSearch: true });
+}
 const blankInfo = () => ({ artist: '', title: '', label: '', catalog_numbers: [], barcode: '', country: '', year: '', format: 'Vinyl', format_details: [], matrix_runout: [] });
 
 const norm = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -75,6 +78,7 @@ export function renderAdd(el) {
 
   el.innerHTML = `
   <section class="band steps">
+    <div class="seg" role="tablist"><a href="#snap">Log what’s playing</a><a class="on" href="#add">Add a record</a></div>
     <div><h1>Add a record</h1>
     <p class="muted">Photograph it, confirm the exact pressing, and it goes straight into your Discogs collection.</p></div>
 
@@ -256,4 +260,5 @@ export function renderAdd(el) {
 
   if (flow.cands) paintCands();
   if (flow.busy) setBusy(flow.busy);
+  if (flow.autoSearch) { flow.autoSearch = false; el.querySelector('#search').click(); }
 }

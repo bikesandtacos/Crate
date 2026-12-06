@@ -1,4 +1,4 @@
-import { state, esc, safeUrl, fmtInt, money, getDetail, getPrices, noteValue, folderName, updateItem, removeItem, toast } from './core.js';
+import { state, esc, safeUrl, fmtInt, money, getDetail, getPrices, noteValue, folderName, updateItem, removeItem, toast, logPlay, playsOf } from './core.js';
 
 const sheet = document.getElementById('sheet');
 const box = document.getElementById('sheet-content');
@@ -94,7 +94,10 @@ function render(item, d, _h) {
 
 function mineForm(item, d) {
   const fields = state.fields.slice().sort((a, b) => a.position - b.position);
+  const plays = playsOf(item);
   return `
+    <div class="row" style="justify-content:space-between"><span class="small" id="m-plays">${plays.length ? `Played <b>${plays.length}</b> time${plays.length > 1 ? 's' : ''} · last ${esc(new Date(plays[0].at).toLocaleDateString())}` : 'No plays logged yet'}</span>
+      <button id="m-play">Log a play now</button></div>
     <div><span class="small muted">Your rating</span>
       <div class="stars" id="stars">${[1, 2, 3, 4, 5].map((n) => `<button type="button" data-r="${n}" class="${n <= item.rating ? 'on' : ''}" aria-label="${n} star${n > 1 ? 's' : ''}">★</button>`).join('')}</div></div>
     <div class="grid2">
@@ -158,6 +161,14 @@ function wireMine(item, d) {
       toast('Discogs did not accept the change: ' + e.message, true);
       save.disabled = false; save.innerHTML = 'Save to Discogs';
     }
+  });
+
+  root.querySelector('#m-play').addEventListener('click', async (ev) => {
+    ev.currentTarget.disabled = true;
+    await logPlay({ instance: item.instance, id: item.id, artist: item.artist, title: item.title, thumb: item.thumb });
+    const n = playsOf(item).length;
+    root.querySelector('#m-plays').innerHTML = `Played <b>${n}</b> time${n > 1 ? 's' : ''} · last ${esc(new Date().toLocaleDateString())}`;
+    toast('Play logged');
   });
 
   const rm = root.querySelector('#m-remove');

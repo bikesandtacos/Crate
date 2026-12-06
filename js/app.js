@@ -8,10 +8,11 @@ import { renderMap } from './mindmap.js';
 import { renderDiscover } from './discover.js';
 import { renderAdd } from './add.js';
 import { renderFlip } from './flip.js';
+import { renderSnap } from './snap.js';
 import { renderValue } from './value.js';
 
 const view = document.getElementById('view');
-const views = { overview: renderOverview, records: renderRecords, flip: renderFlip, value: renderValue, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
+const views = { overview: renderOverview, records: renderRecords, flip: renderFlip, value: renderValue, snap: renderSnap, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
 let current = '';
 let cleanup = null;
 
@@ -34,7 +35,8 @@ function route() {
 function show(name) {
   if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
   current = name;
-  for (const a of document.querySelectorAll('#tabs a')) a.classList.toggle('on', a.dataset.tab === name);
+  const tab = { add: 'snap', value: 'overview' }[name] || name;
+  for (const a of document.querySelectorAll('#tabs a')) a.classList.toggle('on', a.dataset.tab === tab);
   const r = views[name](view);
   cleanup = typeof r === 'function' ? r : null;
   window.scrollTo(0, 0);

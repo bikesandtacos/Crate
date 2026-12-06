@@ -14,6 +14,7 @@ export const state = {
   enrich: { running: false, done: 0, total: 0, error: '' },
   prices: new Map(),  // release id -> {at, data} Discogs price suggestions by condition
   valuation: { running: false, done: 0, total: 0, error: '' },
+  plays: [],          // [{instance, id, artist, title, thumb, at}] newest first, this device
   listeners: new Set(),
 };
 
@@ -113,6 +114,7 @@ export async function loadCached() {
   }
   const det = await store.getPrefix('rel:');
   for (const [, v] of det) state.details.set(v.id, v);
+  state.plays = (await store.get('plays:' + state.username)) || [];
   const ps = await store.getPrefix('ps:');
   for (const [k, v] of ps) state.prices.set(Number(k.slice(3)), v);
   return !!cached;
@@ -280,4 +282,37 @@ export function valueOf(item, metric) {
   const p = c.data[key];
   if (!p || typeof p.value !== 'number') return null;
   return { value: p.value, currency: p.currency, assumed: key !== cond, cond: key };
+}
+
+// ---------- turntable play log ----------
+export async function logPlay(entry) {
+  const play = {
+    instance: entry.instance || 0, id: entry.id || 0, artist: entry.artist || '', title: entry.title || '',
+    thumb: entry.thumb || '', at: new Date().toISOString(),
+  };
+  state.plays.unshift(play);
+  await store.set('plays:' + state.username, state.plays);
+  emit('plays');
+  return play;
+}
+export async function removePlay(at) {
+  state.plays = state.plays.filter((p) => p.at !== at);
+  await store.set('plays:' + state.username, state.plays);
+  emit('plays');
+}
+export function playsOf(item) { return state.plays.filter((p) => (item.instance && p.instance === item.instance) || (p.id && p.id === item.id)); }
+
+const n2 = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^the\s+/, '').replace(/[^a-z0-9]/g, '');
+// Find records in the collection that match what a photo or search says is playing.
+export function matchOwned({ artist = '', title = '', catalog_numbers = [] }) {
+  const a = n2(artist); const t = n2(title);
+  const cats = (catalog_numbers || []).map(n2).filter((x) => x.length >= 3);
+  return state.items.map((i) => {
+    let s = 0;
+    const it = n2(i.title); const ia = n2(i.artist);
+    if (t && it === t) s += 45; else if (t && t.length >= 4 && (it.includes(t) || t.includes(it))) s += 28;
+    if (a && (ia === a || ia.includes(a) || a.includes(ia))) s += 30;
+    if (cats.length && i.labels.some((l) => cats.includes(n2(l.catno)))) s += 30;
+    return { i, s };
+  }).filter((x) => x.s >= 40).sort((x, y) => y.s - x.s).slice(0, 4);
 }

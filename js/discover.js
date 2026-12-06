@@ -1,6 +1,7 @@
 import { state, esc, safeUrl, countBy, toast, fmtInt, enrichCoverage } from './core.js';
 import * as store from './store.js';
 import { askClaude, parseJSON, SUGGEST_SYSTEM } from './ai.js';
+import { playsSummary } from './snap.js';
 
 function profile() {
   const items = state.items;
@@ -23,6 +24,10 @@ function profile() {
   }
   const keyPeople = [...people.entries()].filter((x) => x[1] >= 2).sort((a, b) => b[1] - a[1]).slice(0, 40);
   const titles = items.slice().sort((a, b) => a.artist.localeCompare(b.artist)).slice(0, 1500).map((i) => `${i.artist} – ${i.title}${i.year ? ` (${i.year})` : ''}`).join('\n');
+  const ps = playsSummary();
+  const playsBlock = ps.recent.length
+    ? `\nTURNTABLE, LAST 30 DAYS: ${ps.count30} plays. Most played artists: ${ps.topArtists.map(([k, c]) => `${k} (${c})`).join('; ')}\nRecent plays, newest first:\n${ps.recent.join('\n')}\n`
+    : '\nTURNTABLE: no plays logged yet.\n';
   return `COLLECTION PROFILE (${items.length} records)
 Genres: ${top(genres, 10)}
 Styles: ${top(styles, 30)}
@@ -30,7 +35,7 @@ Decades: ${top(decades, 10)}
 Most-collected artists: ${top(artists, 50)}
 Top labels: ${top(labels, 25)}
 Recurring credited players/producers: ${keyPeople.map(([k, c]) => `${k} (${c})`).join('; ') || 'not loaded'}
-
+${playsBlock}
 ALL TITLES OWNED:
 ${titles}`;
 }
@@ -41,7 +46,7 @@ export function renderDiscover(el) {
   el.innerHTML = `
   <section class="band">
     <h1>Where to dig next</h1>
-    <p class="muted">Suggestions built from your artists, styles, eras and the session players who recur across your records. Each run costs a few cents on your Anthropic key.</p>
+    <p class="muted">Albums to dig into and YouTube to watch, built from your collection, the players and producers who recur across it, and what you’ve been spinning lately. Each run costs about 5–10¢ on your Anthropic key.</p>
     ${key ? '' : '<p class="card">Add an Anthropic API key in <a href="#settings">Settings</a> to get suggestions.</p>'}
     <div class="row" style="margin:16px 0">
       <button class="primary" id="go" ${key ? '' : 'disabled'}>Suggest areas to explore</button>
@@ -81,7 +86,11 @@ export function renderDiscover(el) {
 
   function paint(data) {
     const areas = (data && data.areas) || [];
-    out.innerHTML = areas.map((a, ai) => `
+    const vids = (data && data.videos) || [];
+    const vidHtml = vids.length ? `<div class="card"><h3>Watch on YouTube</h3><p class="small muted">Each opens a YouTube search for that performance or explainer.</p>
+      <ul class="yt">${vids.map((v) => `<li><a href="https://www.youtube.com/results?search_query=${encodeURIComponent(v.search || v.title)}" target="_blank" rel="noopener">
+        <span class="kind">${esc(v.kind || 'Video')}</span><b>${esc(v.title)}</b><small>${esc(v.why)}</small></a></li>`).join('')}</ul></div>` : '';
+    out.innerHTML = vidHtml + areas.map((a, ai) => `
       <div class="card area">
         <h3>${esc(a.title)}</h3>
         <p>${esc(a.why)}</p>
