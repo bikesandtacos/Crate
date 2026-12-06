@@ -12,6 +12,8 @@ export const state = {
   details: new Map(), // release id -> trimmed release
   syncedAt: 0,
   enrich: { running: false, done: 0, total: 0, error: '' },
+  prices: new Map(),  // release id -> {at, data} Discogs price suggestions by condition
+  valuation: { running: false, done: 0, total: 0, error: '' },
   listeners: new Set(),
 };
 
@@ -111,6 +113,8 @@ export async function loadCached() {
   }
   const det = await store.getPrefix('rel:');
   for (const [, v] of det) state.details.set(v.id, v);
+  const ps = await store.getPrefix('ps:');
+  for (const [k, v] of ps) state.prices.set(Number(k.slice(3)), v);
   return !!cached;
 }
 
@@ -222,4 +226,58 @@ export function money(v) {
   if (typeof v === 'string') return v;
   if (typeof v === 'object' && v.value !== undefined) return new Intl.NumberFormat(undefined, { style: 'currency', currency: v.currency || state.api?.currency || 'USD' }).format(v.value);
   return new Intl.NumberFormat(undefined, { style: 'currency', currency: state.api?.currency || 'USD' }).format(v);
+}
+
+// ---------- value ----------
+const PRICE_TTL = 14 * 24 * 3600 * 1000;
+export async function getPrices(id, priority = true) {
+  const c = state.prices.get(id);
+  if (c && Date.now() - c.at < PRICE_TTL) return c.data;
+  const data = await state.api.priceSuggestions(id, priority);
+  const rec = { at: Date.now(), data: data || {} };
+  state.prices.set(id, rec);
+  await store.set('ps:' + id, rec);
+  return rec.data;
+}
+
+export async function valueAll() {
+  const v = state.valuation;
+  if (v.running) return;
+  const todo = [...new Set(state.items.map((i) => i.id))].filter((id) => { const c = state.prices.get(id); return !c || Date.now() - c.at > PRICE_TTL; });
+  v.running = true; v.error = ''; v.total = todo.length; v.done = 0;
+  emit('value');
+  for (const id of todo) {
+    if (!v.running) break;
+    try {
+      await getPrices(id, false);
+    } catch (err) {
+      if (err.status === 0 || err.status === 401 || ((err.status === 403 || err.status === 422) && state.prices.size === 0)) {
+        v.error = err.status === 403 || err.status === 422
+          ? 'Discogs only gives suggested prices once your seller settings are filled in (Discogs → Settings → Seller Settings; you do not have to list anything). Lowest-listed prices still work.'
+          : err.message;
+        break;
+      }
+    }
+    v.done++;
+    if (v.done % 10 === 0 || v.done === v.total) emit('value');
+  }
+  v.running = false;
+  emit('value');
+}
+export function stopValue() { state.valuation.running = false; }
+
+export const DEFAULT_COND = 'Very Good Plus (VG+)';
+// metric: 'suggested' (Discogs price suggestion for your media condition) or 'lowest' (cheapest listing now)
+export function valueOf(item, metric) {
+  if (metric === 'lowest') {
+    const d = state.details.get(item.id);
+    return d && typeof d.lowest_price === 'number' ? { value: d.lowest_price, assumed: false } : null;
+  }
+  const c = state.prices.get(item.id);
+  if (!c || !c.data) return null;
+  const cond = noteValue(item, fieldByName('Media Condition'));
+  const key = cond && c.data[cond] ? cond : DEFAULT_COND;
+  const p = c.data[key];
+  if (!p || typeof p.value !== 'number') return null;
+  return { value: p.value, currency: p.currency, assumed: key !== cond, cond: key };
 }

@@ -1,4 +1,4 @@
-import { state, esc, safeUrl, fmtInt, money, getDetail, formatLine, noteValue, folderName, updateItem, removeItem, toast } from './core.js';
+import { state, esc, safeUrl, fmtInt, money, getDetail, getPrices, noteValue, folderName, updateItem, removeItem, toast } from './core.js';
 
 const sheet = document.getElementById('sheet');
 const box = document.getElementById('sheet-content');
@@ -178,17 +178,17 @@ function wireMine(item, d) {
   if (d) loadPrices(item, root);
 }
 
-let priceCache = new Map();
+const priceCache = new Map();
 async function loadPrices(item, root) {
   if (!priceCache.has(item.id)) {
-    try { priceCache.set(item.id, await state.api.priceSuggestions(item.id)); } catch { priceCache.set(item.id, null); }
+    try { priceCache.set(item.id, await getPrices(item.id, true)); } catch { priceCache.set(item.id, null); }
   }
   if (openFor === item.instance) showValue(item, root);
 }
 function showValue(item, root) {
   const out = root.querySelector('#m-value');
   const ps = priceCache.get(item.id);
-  if (!out || !ps) return;
+  if (!out || !ps || !Object.keys(ps).length) return;
   const mcSel = [...root.querySelectorAll('select[data-field]')].find((s) => (s.closest('label').textContent || '').toLowerCase().includes('media'));
   const cond = mcSel ? mcSel.value : '';
   const hit = cond && ps[cond];

@@ -1,6 +1,27 @@
 import { state, esc, fmtInt, on, enrichAll, stopEnrich, enrichCoverage } from './core.js';
 
-const ui = { mode: 'talent', min: 2, max: 160, selected: null };
+const ui = { mode: 'talent', role: 'guitar', min: 2, max: 160, selected: null };
+
+// Discogs credit roles grouped into the instruments/jobs people ask about. Order matters (bass before guitar).
+export const ROLES = [
+  ['producer', 'Producers', /(^|\s|-)produc/i, /executive/i],
+  ['guitar', 'Guitarists', /guitar|slide|dobro|pedal steel|lap steel/i, /bass/i],
+  ['bass', 'Bassists', /\bbass\b|upright bass|double bass|contrabass/i, /clarinet|drum|trombone/i],
+  ['drums', 'Drummers & percussion', /drum|percussion|congas|bongos|tambourine/i, /machine|programm/i],
+  ['keys', 'Keyboards & piano', /keyboard|piano|organ|synth|clavinet|rhodes|mellotron|wurlitzer|harpsichord/i, null],
+  ['strings', 'Fiddle, banjo, mandolin & strings', /fiddle|violin|viola|cello|banjo|mandolin/i, null],
+  ['horns', 'Horns & woodwinds', /sax|trumpet|trombone|flugelhorn|french horn|tuba|flute|clarinet|horn/i, /arranged/i],
+  ['vocals', 'Singers', /vocal|voice|choir/i, null],
+  ['harmonica', 'Harmonica', /harmonica|harp \[|blues harp/i, null],
+  ['engineer', 'Engineers & mixers', /engineer|recorded by|mixed by|mixing/i, /mastering/i],
+  ['mastering', 'Mastering', /master/i, null],
+  ['arranger', 'Arrangers & conductors', /arrang|conduct|orchestrat/i, null],
+];
+const roleOf = (key) => ROLES.find((r) => r[0] === key);
+function matchesRole(roleStr, key) {
+  const r = roleOf(key);
+  return roleStr.split(',').map((x) => x.trim()).some((part) => r[2].test(part) && !(r[3] && r[3].test(part)));
+}
 const VARIOUS = 194;
 const TYPE_LABEL = { artist: 'Artist', person: 'Player / producer / engineer', style: 'Style', genre: 'Genre', label: 'Label' };
 
@@ -30,6 +51,7 @@ function build(mode, min, max) {
     return n;
   };
 
+  if (mode === 'producers' || mode === 'role') return buildRole(mode === 'producers' ? 'producer' : ui.role, min, max, mainIds);
   for (const i of state.items) {
     const keys = new Set();
     const mains = i.artists.filter((a) => a.id && a.id !== VARIOUS);
@@ -79,6 +101,59 @@ function build(mode, min, max) {
   return { nodes: outNodes, links, all: nodes, pairs };
 }
 
+// People credited in one role (e.g. guitar) linked to the headline artists they played for.
+function buildRole(roleKey, min, max, mainIds) {
+  const nodes = new Map();
+  const pairs = new Map();
+  const add = (key, name, type, inst) => {
+    let n = nodes.get(key);
+    if (!n) { n = { key, name, type, count: 0, roles: new Map(), recs: new Set(), artists: new Set() }; nodes.set(key, n); }
+    if (!n.recs.has(inst)) { n.recs.add(inst); n.count++; }
+    return n;
+  };
+  for (const i of state.items) {
+    const d = state.details.get(i.id);
+    if (!d) continue;
+    const mains = i.artists.filter((a) => a.id && a.id !== VARIOUS);
+    const seen = new Set();
+    for (const p of [...d.extraartists, ...d.tracklist.flatMap((t) => t.extraartists)]) {
+      if (!p.id || p.id === VARIOUS || !matchesRole(p.role, roleKey)) continue;
+      const key = 'a:' + p.id;
+      const n = add(key, p.name, mainIds.has(p.id) ? 'artist' : 'person', i.instance);
+      if (!seen.has(key)) {
+        for (const r of p.role.split(',').map((x) => x.replace(/\[.*?\]/g, '').trim()).filter((x) => x && matchesRole(x, roleKey))) n.roles.set(r, (n.roles.get(r) || 0) + 1);
+      }
+      seen.add(key);
+    }
+    for (const key of seen) {
+      const n = nodes.get(key);
+      for (const m of mains) {
+        if ('a:' + m.id === key) continue;
+        n.artists.add(m.name);
+        const mk = 'a:' + m.id;
+        const mn = add(mk, m.name, 'artist', i.instance);
+        mn.role = true;
+        const pk = [key, mk].sort().join('|');
+        pairs.set(pk, (pairs.get(pk) || 0) + 1);
+      }
+    }
+  }
+  // People who meet the threshold, plus every artist they connect to.
+  const people = [...nodes.values()].filter((n) => !n.role || n.artists.size).filter((n) => n.artists.size && n.count >= min)
+    .sort((a, b) => b.artists.size - a.artists.size || b.count - a.count).slice(0, Math.floor(max * 0.6));
+  const keep = new Set(people.map((n) => n.key));
+  const links = [];
+  for (const [p, w] of pairs) {
+    const [a, b] = p.split('|');
+    if (keep.has(a) || keep.has(b)) { links.push({ source: a, target: b, w }); keep.add(a); keep.add(b); }
+  }
+  const deg = new Map();
+  for (const l of links) { deg.set(l.source, (deg.get(l.source) || 0) + 1); deg.set(l.target, (deg.get(l.target) || 0) + 1); }
+  const out = [...keep].map((k) => nodes.get(k)).filter(Boolean).slice(0, max).map((n) => ({ ...n, deg: deg.get(n.key) || 0 }));
+  const outKeys = new Set(out.map((n) => n.key));
+  return { nodes: out, links: links.filter((l) => outKeys.has(l.source) && outKeys.has(l.target)), all: nodes, pairs, people, roleKey };
+}
+
 // People credited across several different headline artists: the connective tissue of the collection.
 function connectors(all) {
   return [...all.values()].filter((n) => n.type === 'person' || (n.type === 'artist' && n.artists.size))
@@ -97,10 +172,13 @@ export function renderMap(el) {
     <div class="row" style="margin:14px 0">
       <select id="mm-mode" aria-label="What to map" style="flex:1 1 200px">
         <option value="talent">Talent: artists and credited people</option>
+        <option value="producers">Producers and who they produced</option>
+        <option value="role">Players by instrument</option>
         <option value="sound">Sound: artists, genres and styles</option>
         <option value="labels">Labels: artists and labels</option>
         <option value="all">Everything</option>
       </select>
+      <select id="mm-role" aria-label="Instrument or job" style="flex:1 1 200px">${ROLES.filter((r) => r[0] !== 'producer').map((r) => `<option value="${r[0]}">${r[1]}</option>`).join('')}</select>
       <label class="row small" style="flex:1 1 200px;gap:8px">Appears on at least
         <select id="mm-min" style="width:auto">${[1, 2, 3, 4, 5].map((n) => `<option ${n === ui.min ? 'selected' : ''}>${n}</option>`).join('')}</select> records</label>
       <input type="search" id="mm-q" placeholder="Find a person, artist or style" style="flex:2 1 220px" list="mm-names" aria-label="Find in map">
@@ -147,6 +225,15 @@ export function renderMap(el) {
   };
 
   const sideDefault = () => {
+    if (graph.people) {
+      const r = roleOf(graph.roleKey);
+      side.innerHTML = `<div class="card"><h3>${esc(r[1])} in your crate</h3>
+        ${graph.people.length ? `<p class="small muted">Ranked by how many different artists they worked with. Tap one to see who and on which records.</p>
+        <ul class="plist">${graph.people.slice(0, 25).map((n) => `<li><button data-key="${esc(n.key)}"><span>${esc(n.name)}<br><small>${esc([...n.artists].slice(0, 3).join(', '))}${n.artists.size > 3 ? '…' : ''}</small></span><small>${n.artists.size} artist${n.artists.size > 1 ? 's' : ''} · ${n.count} rec</small></button></li>`).join('')}</ul>`
+        : '<p class="small muted">No one credited in this role yet. Credits come from each release’s Discogs page, so they fill in as credits load. Band members are often listed only on the band’s own page, not on each album.</p>'}
+        </div>`;
+      return;
+    }
     const conn = connectors(graph.all);
     side.innerHTML = `
       <div class="card"><h3>Connective tissue</h3>
@@ -284,7 +371,16 @@ export function renderMap(el) {
     if (ui.selected && graph.all.has(ui.selected)) select(ui.selected); else { ui.selected = null; sideDefault(); }
   }
 
-  modeSel.onchange = () => { ui.mode = modeSel.value; ui.selected = null; draw(); };
+  const roleSel = el.querySelector('#mm-role');
+  roleSel.value = ui.role;
+  const syncRoleSel = () => { roleSel.hidden = ui.mode !== 'role'; };
+  syncRoleSel();
+  modeSel.onchange = () => {
+    ui.mode = modeSel.value; ui.selected = null;
+    if ((ui.mode === 'role' || ui.mode === 'producers') && ui.min > 1) { ui.min = 1; el.querySelector('#mm-min').value = '1'; }
+    syncRoleSel(); draw();
+  };
+  roleSel.onchange = () => { ui.role = roleSel.value; ui.selected = null; draw(); };
   el.querySelector('#mm-min').onchange = (e) => { ui.min = Number(e.target.value); draw(); };
   el.querySelector('#mm-q').addEventListener('change', (e) => {
     const q = e.target.value.trim().toLowerCase();
@@ -312,7 +408,7 @@ export function renderMap(el) {
   const off = on((what) => {
     if (what === 'enrich') drawEnrich();
     const have = enrichCoverage().have;
-    if ((what === 'details' || have - last >= 40) && (ui.mode === 'talent' || ui.mode === 'all')) {
+    if ((what === 'details' || have - last >= 40) && ui.mode !== 'sound' && ui.mode !== 'labels') {
       last = have; clearTimeout(t); t = setTimeout(draw, 300);
     }
   });

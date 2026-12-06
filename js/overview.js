@@ -1,4 +1,4 @@
-import { state, esc, fmtInt, countBy, money, fieldByName, noteValue, enrichCoverage, on } from './core.js';
+import { state, esc, fmtInt, countBy, money, fieldByName, noteValue, enrichCoverage, on, valueOf } from './core.js';
 
 function bars(rows, total, { link } = {}) {
   if (!rows.length) return '<p class="muted small">Nothing yet.</p>';
@@ -44,7 +44,10 @@ function draw(el) {
   const sought = det.filter((x) => x.d.community && x.d.community.have > 0)
     .map((x) => ({ ...x, ratio: x.d.community.want / x.d.community.have }))
     .sort((a, b) => b.ratio - a.ratio).slice(0, 6);
-  const pricey = det.filter((x) => typeof x.d.lowest_price === 'number').sort((a, b) => b.d.lowest_price - a.d.lowest_price).slice(0, 6);
+  const useSuggested = items.some((i) => valueOf(i, 'suggested'));
+  const metric = useSuggested ? 'suggested' : 'lowest';
+  const valued = items.map((i) => ({ i, v: valueOf(i, metric) })).filter((x) => x.v).sort((a, b) => b.v.value - a.v.value);
+  const pricey = valued.slice(0, 8);
   const covNote = cov.have < cov.total ? `Based on ${fmtInt(cov.have)} of ${fmtInt(cov.total)} releases so far; full data is loading in the background.` : '';
 
   const v = state.value;
@@ -58,7 +61,7 @@ function draw(el) {
         <p class="muted small" style="margin:0">${esc(state.username)} on Discogs</p>
         <h1>${fmtInt(n)} records, ${fmtInt(artists.length)} artists, centred on ${esc(decadeMap.length ? decadeMap.slice().sort((a, b) => b[1] - a[1])[0][0] + 's' : 'every era')} ${esc((genres[0] || ['music'])[0])}</h1>
       </div>
-      ${wall.length ? `<div class="coverwall" aria-hidden="true">${wall.map((i) => `<img src="${esc(i.thumb)}" alt="" loading="lazy">`).join('')}</div>` : ''}
+      ${wall.length ? `<div class="coverwall">${wall.map((i) => `<a href="#r-${i.instance}" title="${esc(i.artist)} – ${esc(i.title)}"><img src="${esc(i.thumb)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}
     </div>
     <div class="stats">
       <div class="stat value"><b>${esc(v ? v.median : '—')}</b><span>Collection value (Discogs median)${v ? `<br>Range ${esc(v.minimum)} to ${esc(v.maximum)}` : ''}</span></div>
@@ -79,7 +82,7 @@ function draw(el) {
       ${conds.length ? panel('Media condition', bars(conds.slice(0, 9), n)) : ''}
       ${panel('Pressing country', cov.have ? bars(countries.slice(0, 10), det.length) : '<p class="muted small">Loading release data…</p>', covNote)}
       ${panel('Most sought-after', cov.have ? `<div class="mini">${sought.map((x) => `<a href="#r-${x.i.instance}"><img src="${esc(x.i.thumb)}" alt="" loading="lazy"><span>${esc(x.i.title)}<small>${esc(x.i.artist)}</small></span><span class="num">${fmtInt(x.d.community.want)} want · ${fmtInt(x.d.community.have)} have</span></a>`).join('')}</div>` : '<p class="muted small">Loading release data…</p>', 'Ranked by Discogs users wanting it vs. owning it.')}
-      ${panel('Highest lowest-listed price', cov.have ? `<div class="mini">${pricey.map((x) => `<a href="#r-${x.i.instance}"><img src="${esc(x.i.thumb)}" alt="" loading="lazy"><span>${esc(x.i.title)}<small>${esc(x.i.artist)}</small></span><span class="num">${esc(money(x.d.lowest_price))}</span></a>`).join('') || '<p class="muted small">No marketplace listings found.</p>'}</div>` : '<p class="muted small">Loading release data…</p>', 'Cheapest copy currently for sale on Discogs, any condition.')}
+      ${panel('Most valuable', valued.length ? `<div class="mini">${pricey.map((x) => `<a href="#r-${x.i.instance}"><img src="${esc(x.i.thumb)}" alt="" loading="lazy"><span>${esc(x.i.title)}<small>${esc(x.i.artist)}</small></span><span class="num">${esc(money(x.v.currency ? { value: x.v.value, currency: x.v.currency } : x.v.value))}</span></a>`).join('')}</div><p style="margin:14px 0 0"><a class="btn" href="#value">See all ${fmtInt(valued.length)} by value</a></p>` : '<p class="muted small">Prices load in the background.</p><p style="margin:0"><a class="btn" href="#value">Open value list</a></p>', useSuggested ? 'Discogs suggested price for your copy’s condition (VG+ if ungraded).' : 'Cheapest copy for sale on Discogs now; suggested prices by condition are loading.')}
       ${panel('Added to Discogs by year', bars(addedByYear.slice().reverse().slice(0, 10), 0))}
     </div>
   </section>`;
@@ -97,7 +100,7 @@ export function renderOverview(el) {
   let t = null;
   let last = 0;
   const off = on((what) => {
-    if (what === 'details' || (what === 'enrich' && state.enrich.done - last >= 50)) {
+    if (what === 'details' || (what === 'value' && !state.valuation.running) || (what === 'enrich' && state.enrich.done - last >= 50)) {
       last = state.enrich.done;
       clearTimeout(t); t = setTimeout(() => draw(el), 400);
     }

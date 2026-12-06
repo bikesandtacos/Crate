@@ -1,5 +1,5 @@
 import * as store from './store.js';
-import { state, on, connect, loadCached, sync, esc, toast, setSync, fmtInt, enrichAll } from './core.js';
+import { state, on, connect, loadCached, sync, esc, toast, setSync, fmtInt, enrichAll, valueAll } from './core.js';
 import { DEFAULT_MODEL } from './ai.js';
 import { renderOverview } from './overview.js';
 import { renderRecords } from './records.js';
@@ -7,9 +7,11 @@ import { openDetail, closeDetail } from './detail.js';
 import { renderMap } from './mindmap.js';
 import { renderDiscover } from './discover.js';
 import { renderAdd } from './add.js';
+import { renderFlip } from './flip.js';
+import { renderValue } from './value.js';
 
 const view = document.getElementById('view');
-const views = { overview: renderOverview, records: renderRecords, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
+const views = { overview: renderOverview, records: renderRecords, flip: renderFlip, value: renderValue, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
 let current = '';
 let cleanup = null;
 
@@ -97,7 +99,7 @@ async function start(fresh) {
     route();
   }
   // Credits fill in quietly in the background; cached for next time.
-  setTimeout(() => enrichAll(), 4000);
+  setTimeout(() => enrichAll().then(() => valueAll()), 4000);
 }
 
 // ---------- settings ----------

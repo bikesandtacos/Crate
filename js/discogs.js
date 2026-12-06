@@ -12,7 +12,7 @@ export class Discogs {
     this.queue = [];
     this.busy = false;
     this.nextAt = 0;
-    this.gap = 1050; // ~57 requests/minute, under the 60/min limit
+    this.gap = globalThis.CRATE_GAP || 1050; // ~57 requests/minute, under the 60/min limit
     this.username = null;
     this.currency = 'USD';
   }
@@ -121,7 +121,7 @@ export class Discogs {
   masterVersions(id, page = 1, perPage = 100) {
     return this.request(`/masters/${id}/versions`, { params: { page, per_page: perPage }, priority: true });
   }
-  priceSuggestions(id) { return this.request(`/marketplace/price_suggestions/${id}`, { priority: true }); }
+  priceSuggestions(id, priority = true) { return this.request(`/marketplace/price_suggestions/${id}`, { priority }); }
   search(params) {
     return this.request('/database/search', { params: { per_page: 50, ...params }, priority: true });
   }
