@@ -4,14 +4,15 @@ const ui = { metric: 'suggested', dir: 'desc', q: '' };
 
 export function renderValue(el) {
   el.onclick = null;
+  if (state.guest) ui.metric = 'lowest';
   const v = state.value;
   el.innerHTML = `
   <section class="band">
     <p class="small" style="margin:0"><a href="#overview">‹ Overview</a></p>
-    <h1>What your records are worth</h1>
+    <h1>${state.guest ? 'Records by market price' : 'What your records are worth'}</h1>
     <p class="muted">${v ? `Discogs values the whole collection at <b>${esc(v.minimum)}</b> to <b>${esc(v.maximum)}</b>, with a median of <b>${esc(v.median)}</b>. ` : ''}Below is each record, priced one of two ways.</p>
     <div class="vtools">
-      <select id="v-metric" aria-label="Price basis">
+      <select id="v-metric" aria-label="Price basis" ${state.guest ? 'hidden' : ''}>
         <option value="suggested">Suggested price for your copy's condition</option>
         <option value="lowest">Lowest price listed for sale now</option>
       </select>

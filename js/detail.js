@@ -59,7 +59,7 @@ function render(item, d, _h) {
         ${barcode.length ? `<dt>Barcode</dt><dd>${esc(barcode.join(', '))}</dd>` : ''}
         ${d && d.community ? `<dt>Community</dt><dd>${fmtInt(d.community.have)} have · ${fmtInt(d.community.want)} want${d.community.rating ? ` · rated ${d.community.rating.toFixed(2)} (${fmtInt(d.community.votes)})` : ''}</dd>` : ''}
         ${d ? `<dt>Market</dt><dd>${d.num_for_sale ? `${fmtInt(d.num_for_sale)} for sale from ${esc(money(d.lowest_price))}` : 'None for sale right now'}</dd>` : ''}
-        <dt>In your crate</dt><dd>${esc(folderName(item.folder) || 'Uncategorized')} · added ${esc((item.added || '').slice(0, 10))}</dd>
+        <dt>${state.guest ? 'Added' : 'In your crate'}</dt><dd>${state.guest ? '' : esc(folderName(item.folder) || 'Uncategorized') + ' · added '}${esc((item.added || '').slice(0, 10))}</dd>
       </dl>
       <div class="links">
         ${d && safeUrl(d.uri) ? `<a class="btn" href="${esc(d.uri)}" target="_blank" rel="noopener">This pressing on Discogs</a>` : `<a class="btn" href="https://www.discogs.com/release/${item.id}" target="_blank" rel="noopener">This pressing on Discogs</a>`}
@@ -70,7 +70,7 @@ function render(item, d, _h) {
     </div>
   </div>
 
-  <section class="d-sec card mine" id="mine"><h2>Your copy</h2>${mineForm(item, d)}</section>
+  ${state.guest ? guestCopy(item) : `<section class="d-sec card mine" id="mine"><h2>Your copy</h2>${mineForm(item, d)}</section>`}
 
   <section class="d-sec" id="history"><h2>Album history</h2><p class="muted small"><span class="spin"></span> Loading original release and pressings…</p></section>
 
@@ -87,9 +87,15 @@ function render(item, d, _h) {
 
   ${d && d.notes ? `<section class="d-sec"><h2>Release notes</h2><p class="small" style="white-space:pre-line">${esc(d.notes)}</p></section>` : ''}`;
 
-  wireMine(item, d);
+  if (!state.guest) wireMine(item, d);
   const mapLink = box.querySelector('[data-focus]');
   if (mapLink) mapLink.addEventListener('click', () => { try { sessionStorage.setItem('crate.mapfocus', String(item.id)); } catch { /* ignore */ } });
+}
+
+function guestCopy(item) {
+  const rows = state.fields.filter((f) => noteValue(item, f)).map((f) => `<dt>${esc(f.name)}</dt><dd>${esc(noteValue(item, f))}</dd>`).join('');
+  if (!item.rating && !rows) return '';
+  return `<section class="d-sec card"><h2>This copy</h2><dl class="kv">${item.rating ? `<dt>Rating</dt><dd>${'★'.repeat(item.rating)}</dd>` : ''}${rows}</dl></section>`;
 }
 
 function mineForm(item, d) {

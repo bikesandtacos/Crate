@@ -3,6 +3,7 @@ import * as store from './store.js';
 import { Discogs, trimRelease, cleanName } from './discogs.js';
 
 export const state = {
+  guest: false,       // read-only view of someone's public collection
   api: null,
   username: '',
   items: [],          // normalized collection instances
@@ -114,7 +115,7 @@ export async function loadCached() {
   }
   const det = await store.getPrefix('rel:');
   for (const [, v] of det) state.details.set(v.id, v);
-  state.plays = (await store.get('plays:' + state.username)) || [];
+  state.plays = state.guest ? [] : (await store.get('plays:' + state.username)) || [];
   const ps = await store.getPrefix('ps:');
   for (const [k, v] of ps) state.prices.set(Number(k.slice(3)), v);
   return !!cached;
@@ -130,19 +131,20 @@ export async function sync() {
   const api = state.api;
   setSync('<span class="spin"></span> Syncing with Discogs…');
   try {
-    const [fieldsRes, foldersRes] = await Promise.all([api.fields(), api.folders()]);
+    const [fieldsRes, foldersRes] = await Promise.all([api.fields().catch(() => null), api.folders().catch(() => null)]);
     state.fields = (fieldsRes && fieldsRes.fields) || [];
     state.folders = (foldersRes && foldersRes.folders) || [];
+    if (state.guest) state.folders = [];
     const raw = await api.allCollection((n, total) => setSync(`<span class="spin"></span> Loading ${fmtInt(n)} of ${fmtInt(total)}`));
     state.items = raw.map(normalize);
-    try { state.value = await api.value(); } catch { state.value = null; }
+    if (!state.guest) { try { state.value = await api.value(); } catch { state.value = null; } } else state.value = null;
     state.syncedAt = Date.now();
     await saveCache();
     setSync(`${fmtInt(state.items.length)} records · synced`);
     emit('collection');
   } catch (e) {
     setSync('<span class="err">Sync failed</span>');
-    toast('Sync failed: ' + e.message, true);
+    toast(state.guest && (e.status === 403 || e.status === 401 || e.status === 404) ? 'This collection is private on Discogs, so it can’t be viewed here.' : 'Sync failed: ' + e.message, true);
     throw e;
   }
 }
@@ -244,6 +246,7 @@ export async function getPrices(id, priority = true) {
 
 export async function valueAll() {
   const v = state.valuation;
+  if (state.guest) return;
   if (v.running) return;
   const todo = [...new Set(state.items.map((i) => i.id))].filter((id) => { const c = state.prices.get(id); return !c || Date.now() - c.at > PRICE_TTL; });
   v.running = true; v.error = ''; v.total = todo.length; v.done = 0;

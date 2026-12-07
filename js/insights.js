@@ -131,13 +131,13 @@ export function renderInsights(el) {
         ${GROUPS.map((g) => { const list = topPeople(g[0]); return card(g[1], list.length ? `<ul class="plist">${list.map((p) => personRow(p, g[0])).join('')}</ul>` : `<p class="muted small">${cov.have ? 'No one credited in this role on your releases.' : 'Appears once credits load.'}</p>`); }).join('')}
       </div>
 
-      <h2 class="sec-h">Listening vs. owning</h2>
+      ${state.guest ? '' : `<h2 class="sec-h">Listening vs. owning</h2>
       ${state.plays.length ? `<div class="panels">
         ${card('What you own vs. what you play', `<div class="dual">${c.ownedGenre.slice(0, 7).map(([g, owned]) => { const pl = (c.playedGenre.find((x) => x[0] === g) || [g, 0])[1]; const op = Math.round((owned / c.n) * 100); const pp = c.recent.length ? Math.round((pl / c.recent.length) * 100) : 0; return `<div><span class="lab">${esc(g)}</span><span class="track"><span class="fill own" style="width:${op}%"></span></span><span class="track"><span class="fill play" style="width:${pp}%"></span></span><span class="n">${op}% / ${pp}%</span></div>`; }).join('')}</div>
           <p class="legend small" style="margin-top:8px"><span><i style="background:var(--ink)"></i>Share of collection</span><span><i style="background:var(--red)"></i>Share of plays, last 30 days</span></p>`)}
         ${card('Go deeper', c.goDeeper.length ? `<ul class="plist">${c.goDeeper.map((x) => `<li><span style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:6px 4px"><span>${esc(x.a)}<br><small class="muted">You own ${x.own}, played ${x.c} times this month</small></span></span></li>`).join('')}</ul>` : '<p class="muted small">Artists you play a lot but own little of will show up here.</p>', 'Heavy rotation, thin shelf.')}
         ${card('Loved but not spun', c.favUnplayed.length ? `<div class="mini">${c.favUnplayed.map((i) => `<a href="#r-${i.instance}"><img src="${esc(i.thumb)}" alt="" loading="lazy"><span>${esc(i.title)}<small>${esc(i.artist)}</small></span><span class="num">${'★'.repeat(i.rating)}</span></a>`).join('')}</div>` : '<p class="muted small">Rate records 4–5 stars and the ones you haven’t logged a play for will show here.</p>', `${fmtInt(c.never.length)} of ${fmtInt(c.n)} records have no logged play yet.`)}
-      </div>` : '<p class="card muted small">Log what you play from the Snap tab and this section compares what you own with what you actually spin.</p>'}
+      </div>` : '<p class="card muted small">Log what you play from the Snap tab and this section compares what you own with what you actually spin.</p>'}`}
 
       <h2 class="sec-h">Shape of the collection</h2>
       <div class="stats">
@@ -147,12 +147,12 @@ export function renderInsights(el) {
         <div class="stat"><b>${fmtInt(c.ppl.length)}</b><span>credited players, producers and engineers</span></div>
       </div>
 
-      <h2 class="sec-h">Read my crate</h2>
+      ${state.guest ? '' : `      <h2 class="sec-h">Read my crate</h2>
       <div class="card">
         <p class="small muted">Claude reads these numbers and gives you a short take on your collecting and listening, plus concrete next steps. About 3–5¢ per read.</p>
         <div class="row"><button class="primary" id="in-ai" ${store.setting('anthropic') ? '' : 'disabled'}>Read my crate</button>${store.setting('anthropic') ? '' : '<span class="small muted">Add an Anthropic key in Settings.</span>'}</div>
         <div id="in-read" class="readout"></div>
-      </div>
+      </div>`}
     </section>`;
 
     const b = (id, fn) => { const x = el.querySelector(id); if (x) x.onclick = fn; };

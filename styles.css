@@ -320,3 +320,9 @@ label.field span.hint { font-weight: 400; color: var(--muted); font-size: 13px; 
   #chat-fab { bottom: 24px; right: 24px; }
   #chat { inset: auto 24px 24px auto; width: 420px; height: min(640px, calc(100vh - 120px)); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 20px 60px rgb(0 0 0 / .25); overflow: hidden; padding-top: 0; }
 }
+
+/* guest view */
+.guest [data-tab=snap], .guest [data-tab=discover], .guest .top .icon-btn { display: none !important; }
+.guest .tabs { grid-template-columns: repeat(5, 1fr); }
+.guestbar { position: sticky; top: 61px; z-index: 18; background: var(--ink); color: var(--bg); text-align: center; font-size: 13px; font-weight: 600; padding: 7px 12px; }
+@media (min-width: 900px) { .guestbar { position: static; } }

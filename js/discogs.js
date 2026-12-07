@@ -55,7 +55,7 @@ export class Discogs {
       if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, v);
     }
     // Token as a query parameter keeps GETs free of CORS preflight.
-    url.searchParams.set('token', this.token);
+    if (this.token) url.searchParams.set('token', this.token);
     const opts = { method, headers: {} };
     if (body !== undefined) {
       opts.headers['Content-Type'] = 'application/json';

@@ -35,7 +35,9 @@ function route() {
   show(target);
 }
 
+const GUEST_BLOCKED = ['snap', 'add', 'discover', 'settings'];
 function show(name) {
+  if (state.guest && GUEST_BLOCKED.includes(name)) name = 'overview';
   if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
   current = name;
   const tab = { add: 'snap', value: 'overview' }[name] || name;
@@ -93,7 +95,7 @@ function renderSetup(errorMsg = '') {
 
 async function start(fresh) {
   document.getElementById('tabs').hidden = false;
-  mountChat();
+  if (!state.guest) mountChat();
   const hadCache = await loadCached();
   if (hadCache) {
     setSync(`${fmtInt(state.items.length)} records`);
@@ -105,7 +107,7 @@ async function start(fresh) {
     route();
   }
   // Credits fill in quietly in the background; cached for next time.
-  setTimeout(() => enrichAll().then(() => valueAll()), 4000);
+  setTimeout(() => enrichAll().then(() => valueAll()), state.guest ? 1500 : 4000);
   setTimeout(() => originsAll().catch(() => {}), 9000);
 }
 
@@ -155,6 +157,22 @@ function renderSettings(el) {
 // ---------- boot ----------
 window.addEventListener('hashchange', route);
 (async () => {
+  const guestUser = new URLSearchParams(location.search).get('u');
+  if (guestUser) {
+    const { Discogs } = await import('./discogs.js');
+    state.guest = true;
+    state.username = guestUser.trim();
+    state.api = new Discogs(null);
+    state.api.username = state.username;
+    state.api.gap = 2500; // Discogs allows 25 unauthenticated requests/minute
+    document.documentElement.classList.add('guest');
+    const bar = document.createElement('div');
+    bar.className = 'guestbar';
+    bar.textContent = `${state.username}'s record collection · view only`;
+    document.querySelector('.top').after(bar);
+    await start(false);
+    return;
+  }
   const tok = store.setting('token');
   if (!tok) { renderSetup(); return; }
   try {
