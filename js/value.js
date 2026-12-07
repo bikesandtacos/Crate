@@ -1,4 +1,4 @@
-import { state, esc, fmtInt, money, on, valueOf, valueAll, stopValue, enrichAll, enrichCoverage, shortCond } from './core.js';
+import { state, esc, fmtInt, money, on, valueOf, valueAll, stopValue, enrichAll, enrichCoverage, shortCond, valueHistory } from './core.js';
 
 const ui = { metric: 'suggested', dir: 'desc', q: '' };
 
@@ -11,6 +11,7 @@ export function renderValue(el) {
     <p class="small" style="margin:0"><a href="#overview">‹ Overview</a></p>
     <h1>${state.guest ? 'Records by market price' : 'What your records are worth'}</h1>
     <p class="muted">${v ? `Discogs values the whole collection at <b>${esc(v.minimum)}</b> to <b>${esc(v.maximum)}</b>, with a median of <b>${esc(v.median)}</b>. ` : ''}Below is each record, priced one of two ways.</p>
+    ${state.guest ? '' : '<div class="card" id="v-hist" style="margin:14px 0"></div>'}
     <div class="vtools">
       <select id="v-metric" aria-label="Price basis" ${state.guest ? 'hidden' : ''}>
         <option value="suggested">Suggested price for your copy's condition</option>
@@ -73,6 +74,7 @@ export function renderValue(el) {
   let t;
   el.querySelector('#v-q').oninput = (e) => { ui.q = e.target.value; clearTimeout(t); t = setTimeout(drawList, 120); };
   drawStatus(); drawList();
+  if (!state.guest) valueHistory().then((h) => drawHistory(el.querySelector('#v-hist'), h));
 
   let last = 0; let rt;
   const off = on((what) => {
@@ -83,4 +85,47 @@ export function renderValue(el) {
     }
   });
   return () => { off(); clearTimeout(rt); };
+}
+
+function drawHistory(box, hist) {
+  if (!box) return;
+  const pts = hist.filter((h) => h.median);
+  let chart = '';
+  if (pts.length >= 2) {
+    chart = '<div class="fig" style="min-height:200px;height:220px;border:0;box-shadow:none"><svg id="vh-svg" role="img" aria-label="Collection value over time"></svg></div>';
+  }
+  const a = hist[hist.length - 2]; const b = hist[hist.length - 1];
+  let movers = '';
+  if (a && b && a.per && b.per) {
+    const ch = Object.keys(b.per).filter((k) => a.per[k] != null).map((k) => ({ inst: Number(k), d: b.per[k] - a.per[k] })).filter((x) => Math.abs(x.d) >= 1);
+    const item = (inst) => state.items.find((i) => i.instance === inst);
+    const row = (x) => { const i = item(x.inst); return i ? `<a href="#r-${i.instance}"><img src="${esc(i.thumb)}" alt="" loading="lazy"><span>${esc(i.title)}<small>${esc(i.artist)}</small></span><span class="num" style="color:var(${x.d > 0 ? '--green' : '--red-ink'})">${x.d > 0 ? '+' : '−'}${esc(money(Math.abs(x.d)))}</span></a>` : ''; };
+    const up = ch.filter((x) => x.d > 0).sort((p, q) => q.d - p.d).slice(0, 5);
+    const down = ch.filter((x) => x.d < 0).sort((p, q) => p.d - q.d).slice(0, 5);
+    if (up.length || down.length) movers = `<div class="panels" style="margin-top:12px"><div><h3>Biggest gainers</h3><div class="mini">${up.map(row).join('') || '<p class="small muted">None</p>'}</div></div><div><h3>Biggest drops</h3><div class="mini">${down.map(row).join('') || '<p class="small muted">None</p>'}</div></div></div>`;
+  }
+  const first = pts[0]; const last = pts[pts.length - 1];
+  const delta = first && last && pts.length >= 2 ? last.median - first.median : 0;
+  box.innerHTML = `<h3>Collection value over time</h3>
+    ${pts.length >= 2 ? `<p class="small">Median value ${delta >= 0 ? 'up' : 'down'} <b>${esc(money(Math.abs(delta)))}</b> since ${esc(new Date(first.at).toLocaleDateString())}.</p>` : `<p class="small muted">History started ${pts[0] ? esc(new Date(pts[0].at).toLocaleDateString()) : 'today'}. Crate saves a snapshot each week you open it, so the trend line and biggest movers appear after the second week.</p>`}
+    ${chart}${movers}`;
+  const svg = box.querySelector('#vh-svg');
+  if (!svg) return;
+  const draw = () => {
+    const W = svg.clientWidth; const H = svg.clientHeight; const P = { l: 56, r: 12, t: 12, b: 24 };
+    const t0 = pts[0].at; const t1 = pts[pts.length - 1].at;
+    const ymin = Math.min(...pts.map((p) => p.min || p.median)) * 0.95; const ymax = Math.max(...pts.map((p) => p.max || p.median)) * 1.02;
+    const x = (t) => P.l + ((t - t0) / Math.max(1, t1 - t0)) * (W - P.l - P.r);
+    const y = (v) => H - P.b - ((v - ymin) / Math.max(1, ymax - ymin)) * (H - P.t - P.b);
+    const band = pts.map((p) => `${x(p.at)},${y(p.max || p.median)}`).join(' ') + ' ' + pts.slice().reverse().map((p) => `${x(p.at)},${y(p.min || p.median)}`).join(' ');
+    const line = pts.map((p) => `${x(p.at)},${y(p.median)}`).join(' ');
+    const ticks = [ymin, (ymin + ymax) / 2, ymax];
+    svg.innerHTML = `<polygon points="${band}" fill="var(--chip)"/>
+      <polyline points="${line}" fill="none" stroke="var(--red)" stroke-width="2.5"/>
+      ${pts.map((p) => `<circle cx="${x(p.at)}" cy="${y(p.median)}" r="3" fill="var(--red)"/>`).join('')}
+      ${ticks.map((v) => `<text x="${P.l - 8}" y="${y(v) + 4}" text-anchor="end" font-size="11" fill="var(--muted)">${esc(money(Math.round(v)).replace(/\.00$/, ''))}</text>`).join('')}
+      <text x="${P.l}" y="${H - 6}" font-size="11" fill="var(--muted)">${esc(new Date(t0).toLocaleDateString())}</text>
+      <text x="${W - P.r}" y="${H - 6}" text-anchor="end" font-size="11" fill="var(--muted)">${esc(new Date(t1).toLocaleDateString())}</text>`;
+  };
+  const ro = new ResizeObserver(draw); ro.observe(svg);
 }

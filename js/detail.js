@@ -1,3 +1,4 @@
+import { checkUpgrade, upgradeCandidates, market, loadMarket } from './market.js';
 import { state, esc, safeUrl, fmtInt, money, getDetail, getPrices, noteValue, folderName, updateItem, removeItem, toast, logPlay, playsOf } from './core.js';
 
 const sheet = document.getElementById('sheet');
@@ -72,6 +73,8 @@ function render(item, d, _h) {
 
   ${state.guest ? guestCopy(item) : `<section class="d-sec card mine" id="mine"><h2>Your copy</h2>${mineForm(item, d)}</section>`}
 
+  ${!state.guest && item.master ? '<section class="d-sec card" id="upgrade"></section>' : ''}
+
   <section class="d-sec" id="history"><h2>Album history</h2><p class="muted small"><span class="spin"></span> Loading original release and pressings…</p></section>
 
   ${d && d.tracklist.length ? `<section class="d-sec"><h2>Tracklist</h2><div class="scroll"><table class="tracks"><tbody>${d.tracklist.map((t) => t.type === 'heading'
@@ -87,7 +90,7 @@ function render(item, d, _h) {
 
   ${d && d.notes ? `<section class="d-sec"><h2>Release notes</h2><p class="small" style="white-space:pre-line">${esc(d.notes)}</p></section>` : ''}`;
 
-  if (!state.guest) wireMine(item, d);
+  if (!state.guest) { wireMine(item, d); wireUpgrade(item); }
   const mapLink = box.querySelector('[data-focus]');
   if (mapLink) mapLink.addEventListener('click', () => { try { sessionStorage.setItem('crate.mapfocus', String(item.id)); } catch { /* ignore */ } });
 }
@@ -243,3 +246,24 @@ async function loadHistory(item, d) {
     sec.innerHTML = `<h2>Album history</h2><p class="err small">Could not load: ${esc(e.message)}</p>`;
   }
 }
+
+async function wireUpgrade(item) {
+  const box = box_();
+  if (!box) return;
+  await loadMarket();
+  const cand = upgradeCandidates().find((x) => x.i.instance === item.instance);
+  const paint = (c) => {
+    const sale = c ? c.versions.filter((v) => v.forSale > 0).sort((a, b) => a.lowest - b.lowest) : [];
+    box.innerHTML = `<h2>Upgrade</h2>
+      <p class="small">${cand ? `Yours is ${cand.reissue ? 'a reissue' : ''}${cand.reissue && cand.worn ? ' in ' : cand.worn ? 'graded ' : ''}${cand.worn ? esc(cand.cond) : ''}. ` : ''}${c ? (c.masterYear ? `Original ${c.masterYear} pressings for sale: <b>${sale.length}</b> of ${c.versions.length}.` : 'No original release year on Discogs.') : 'Check Discogs for original pressings of this album for sale.'}</p>
+      ${sale.length ? `<ul class="versions">${sale.map((v) => `<li><span>${esc([String(v.released || '').slice(0, 4), v.country, v.label, v.catno].filter(Boolean).join(' · '))}<br><small class="muted">${esc(v.format || '')} · ${v.forSale} for sale</small></span><span><b>${esc(money(v.lowest))}</b> <a href="https://www.discogs.com/sell/release/${v.id}" target="_blank" rel="noopener">Listings</a></span></li>`).join('')}</ul>` : ''}
+      <div class="row" style="margin-top:10px"><button id="up-go">${c ? 'Check again' : 'Find original pressings'}</button>${c ? `<span class="small muted">Checked ${esc(new Date(c.at).toLocaleDateString())}</span>` : ''}</div>`;
+    box.querySelector('#up-go').onclick = async (e) => {
+      e.currentTarget.disabled = true; e.currentTarget.innerHTML = '<span class="spin"></span> Checking pressings…';
+      try { paint(await checkUpgrade(item, true)); } catch (err) { toast('Could not check: ' + err.message, true); paint(c); }
+    };
+  };
+  if (!cand && !market.checks.get('u:' + item.instance)) { box.remove(); return; }
+  paint(market.checks.get('u:' + item.instance));
+}
+function box_() { return document.querySelector('#sheet-content #upgrade'); }

@@ -2,6 +2,8 @@ import { state, esc, toast, fmtInt, logPlay, removePlay, matchOwned, countBy } f
 import * as store from './store.js';
 import { askClaude, parseJSON, photoToBase64, IDENTIFY_SYSTEM } from './ai.js';
 import { prefillAdd } from './add.js';
+import { scanBarcode } from './barcode.js';
+import { getDetail } from './core.js';
 
 const snap = { photo: null, info: null, matches: null, busy: '', q: '' };
 
@@ -34,6 +36,7 @@ export function renderSnap(el) {
         <span class="btn primary">${snap.photo ? 'Snap another' : 'Snap what’s playing'}</span>
         ${key ? '<span class="small muted">About 2¢ per photo on your Anthropic key.</span>' : '<span class="small err">Add an Anthropic key in Settings to log by photo, or search below (free).</span>'}
       </label>
+      <div class="row" style="justify-content:center;margin-top:10px"><button id="sn-scan">Scan barcode instead (free)</button></div>
       <p class="small muted" id="sn-status" aria-live="polite">${snap.busy ? `<span class="spin"></span> ${esc(snap.busy)}` : ''}</p>
       <div id="sn-result"></div>
     </div>
@@ -107,6 +110,32 @@ export function renderSnap(el) {
       if (r.is_music_release === false) toast('Couldn’t spot a record in that photo. Try the sleeve or label straight on.', true);
       else { snap.info = r; snap.matches = matchOwned(r); }
     } catch (err) { toast(err.message, true); }
+    snap.busy = '';
+    if (location.hash === '#snap') renderSnap(el);
+  });
+
+  el.querySelector('#sn-scan').addEventListener('click', async () => {
+    const code = await scanBarcode();
+    if (!code) return;
+    snap.busy = 'Looking up barcode…'; snap.photo = null; snap.info = null; snap.matches = null;
+    renderSnap(el);
+    try {
+      const digits = (s) => String(s || '').replace(/\D/g, '');
+      // 1) Owned records whose cached release data carries this barcode.
+      let owned = state.items.filter((i) => { const d = state.details.get(i.id); return d && d.identifiers.some((x) => x.type === 'Barcode' && digits(x.value).includes(code)); });
+      let info = null;
+      if (!owned.length) {
+        // 2) Ask Discogs which release it is, then look for it (or its album) in the collection.
+        const r = await state.api.search({ barcode: code, type: 'release', per_page: 10 });
+        const res = (r && r.results) || [];
+        owned = state.items.filter((i) => res.some((x) => x.id === i.id));
+        if (!owned.length) { const masters = new Set(res.map((x) => x.master_id).filter(Boolean)); owned = state.items.filter((i) => i.master && masters.has(i.master)); }
+        if (res[0]) { const [artist, ...rest] = String(res[0].title || '').split(' - '); info = { artist, title: rest.join(' - '), barcode: code, catalog_numbers: res[0].catno ? [res[0].catno] : [], country: res[0].country || '', year: res[0].year || '', label: (res[0].label || [])[0] || '' }; }
+      }
+      if (owned.length) { snap.info = info || { artist: owned[0].artist, title: owned[0].title }; snap.matches = owned.slice(0, 4).map((i) => ({ i, s: 100 })); }
+      else if (info) { snap.info = info; snap.matches = []; }
+      else toast(`Barcode ${code} isn’t on Discogs.`, true);
+    } catch (err) { toast('Lookup failed: ' + err.message, true); }
     snap.busy = '';
     if (location.hash === '#snap') renderSnap(el);
   });

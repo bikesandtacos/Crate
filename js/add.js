@@ -1,6 +1,7 @@
 import { state, esc, safeUrl, toast, fieldByName, getDetail, syncRecent } from './core.js';
 import * as store from './store.js';
 import { askClaude, parseJSON, photoToBase64, IDENTIFY_SYSTEM } from './ai.js';
+import { scanBarcode } from './barcode.js';
 
 // Flow state survives tab switches.
 const flow = { photos: [], info: null, cands: null, chosen: null, busy: '', advice: '', added: null };
@@ -92,7 +93,9 @@ export function renderAdd(el) {
         <span class="btn">${flow.photos.length ? 'Add another photo' : 'Take or choose photos'}</span>
         <span class="small muted">Up to 4 photos. They are sent only to Anthropic to read the text.</span>
       </label>
-      <div class="row" style="margin-top:12px"><button class="primary" id="identify" ${flow.photos.length && key ? '' : 'disabled'}>Identify this record</button></div>
+      <div class="row" style="margin-top:12px"><button class="primary" id="identify" ${flow.photos.length && key ? '' : 'disabled'}>Identify this record</button>
+        <button id="scan">Scan barcode (free)</button></div>
+      <p class="small muted" style="margin:8px 0 0">Barcodes exist on most records from the early 1980s on. Older pressings need photos.</p>
     </div>
 
     <div class="card">
@@ -154,6 +157,13 @@ export function renderAdd(el) {
   el.querySelector('#shots').addEventListener('click', (e) => {
     const b = e.target.closest('[data-rm]');
     if (b) { flow.photos.splice(Number(b.dataset.rm), 1); renderAdd(el); }
+  });
+
+  el.querySelector('#scan').addEventListener('click', async () => {
+    const code = await scanBarcode();
+    if (!code) return;
+    Object.assign(flow, { info: { ...blankInfo(), barcode: code }, cands: null, chosen: null, advice: '', autoSearch: true });
+    renderAdd(el);
   });
 
   el.querySelector('#identify').addEventListener('click', async (ev) => {

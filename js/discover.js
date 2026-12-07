@@ -45,7 +45,8 @@ export function renderDiscover(el) {
   el.onclick = null;
   el.innerHTML = `
   <section class="band">
-    <h1>Where to dig next</h1>
+    <div class="seg" role="tablist"><a class="on" href="#discover">Suggestions</a><a href="#market">Market watch</a></div>
+    <h1 style="margin-top:14px">Where to dig next</h1>
     <p class="muted">Albums to dig into and YouTube to watch, built from your collection, the players and producers who recur across it, and what you’ve been spinning lately. Each run costs about 5–10¢ on your Anthropic key.</p>
     ${key ? '' : '<p class="card">Add an Anthropic API key in <a href="#settings">Settings</a> to get suggestions.</p>'}
     <div class="row" style="margin:16px 0">

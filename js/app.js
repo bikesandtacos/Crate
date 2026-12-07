@@ -12,10 +12,13 @@ import { renderSnap } from './snap.js';
 import { renderInsights } from './insights.js';
 import { originsAll } from './origins.js';
 import { mountChat } from './chat.js';
+import { renderMarket } from './marketview.js';
+import { marketAll } from './market.js';
+import { publishSummary } from './publish.js';
 import { renderValue } from './value.js';
 
 const view = document.getElementById('view');
-const views = { overview: renderOverview, records: renderRecords, flip: renderFlip, value: renderValue, snap: renderSnap, insights: renderInsights, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
+const views = { overview: renderOverview, records: renderRecords, flip: renderFlip, value: renderValue, snap: renderSnap, insights: renderInsights, market: renderMarket, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
 let current = '';
 let cleanup = null;
 
@@ -35,12 +38,12 @@ function route() {
   show(target);
 }
 
-const GUEST_BLOCKED = ['snap', 'add', 'discover', 'settings'];
+const GUEST_BLOCKED = ['snap', 'add', 'discover', 'settings', 'market'];
 function show(name) {
   if (state.guest && GUEST_BLOCKED.includes(name)) name = 'overview';
   if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
   current = name;
-  const tab = { add: 'snap', value: 'overview' }[name] || name;
+  const tab = { add: 'snap', value: 'overview', market: 'discover' }[name] || name;
   for (const a of document.querySelectorAll('#tabs a')) a.classList.toggle('on', a.dataset.tab === tab);
   const r = views[name](view);
   cleanup = typeof r === 'function' ? r : null;
@@ -109,6 +112,8 @@ async function start(fresh) {
   // Credits fill in quietly in the background; cached for next time.
   setTimeout(() => enrichAll().then(() => valueAll()), state.guest ? 1500 : 4000);
   setTimeout(() => originsAll().catch(() => {}), 9000);
+  if (!state.guest) setTimeout(() => marketAll().catch(() => {}).then(() => publishSummary().catch((e) => console.warn('publish', e.message))), 60000);
+  if (!state.guest) setTimeout(() => publishSummary().catch((e) => console.warn('publish', e.message)), 20000);
 }
 
 // ---------- settings ----------
@@ -122,13 +127,15 @@ function renderSettings(el) {
       <label class="field">Discogs token <input id="s-tok" type="password" value="${esc(store.setting('token') || '')}"></label>
       <label class="field">Anthropic API key <span class="hint">For photo add and suggestions.</span><input id="s-ak" type="password" value="${esc(store.setting('anthropic') || '')}"></label>
       <label class="field">AI model <input id="s-model" value="${esc(model)}" spellcheck="false" autocapitalize="off"></label>
+      <label class="field">GitHub token <span class="hint">Lets Crate publish a daily summary of your collection, plays, wantlist deals and upgrades to your repo for the Friday scout. Fine-grained token, bikesandtacos/Crate only, Contents: read and write.</span><input id="s-gh" type="password" value="${esc(store.setting('github') || '')}" spellcheck="false" autocapitalize="off"></label>
       <div class="row"><button class="primary" type="submit">Save</button></div>
     </form>
     <div class="card" style="margin-top:16px">
       <h3>Data</h3>
-      <p class="muted small">Last synced ${state.syncedAt ? new Date(state.syncedAt).toLocaleString() : 'never'} · ${fmtInt(state.details.size)} releases with full credits cached.</p>
+      <p class="muted small">${store.setting('publishedAt') ? `Scout summary published ${new Date(Number(store.setting('publishedAt'))).toLocaleString()}. ` : ''}Last synced ${state.syncedAt ? new Date(state.syncedAt).toLocaleString() : 'never'} · ${fmtInt(state.details.size)} releases with full credits cached.</p>
       <div class="row">
         <button id="s-sync">Sync now</button>
+        ${store.setting('github') ? '<button id="s-pub">Publish summary now</button>' : ''}
         <button id="s-clear">Clear cached data</button>
         <button id="s-out" class="danger">Sign out</button>
       </div>
@@ -139,12 +146,19 @@ function renderSettings(el) {
     const tok = el.querySelector('#s-tok').value.trim();
     store.setting('anthropic', el.querySelector('#s-ak').value.trim() || null);
     store.setting('model', el.querySelector('#s-model').value.trim() || null);
+    const gh = el.querySelector('#s-gh').value.trim();
+    if (gh !== (store.setting('github') || '')) {
+      store.setting('github', gh || null);
+      if (gh) { try { await publishSummary({ force: true }); toast('GitHub connected. Summary published for the Friday scout.'); } catch (e) { toast(e.message, true); } return; }
+    }
     if (tok && tok !== store.setting('token')) {
       try { await connect(tok); store.setting('token', tok); } catch (e) { toast('Token not accepted: ' + e.message, true); return; }
     }
     toast('Settings saved');
   });
   el.querySelector('#s-sync').addEventListener('click', () => sync().catch(() => {}));
+  const pub = el.querySelector('#s-pub');
+  if (pub) pub.addEventListener('click', async () => { pub.disabled = true; try { await publishSummary({ force: true }); toast('Summary published'); } catch (e) { toast(e.message, true); } pub.disabled = false; });
   el.querySelector('#s-clear').addEventListener('click', async () => {
     await store.clearAll(); state.details.clear(); toast('Cache cleared. Syncing…'); sync().catch(() => {});
   });

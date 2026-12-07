@@ -118,9 +118,12 @@ export class Discogs {
     return this.request(`/releases/${id}`, { params: { curr_abbr: this.currency }, priority });
   }
   master(id) { return this.request(`/masters/${id}`, { priority: true }); }
-  masterVersions(id, page = 1, perPage = 100) {
-    return this.request(`/masters/${id}/versions`, { params: { page, per_page: perPage }, priority: true });
+  masterVersions(id, page = 1, perPage = 100, extra = {}, priority = true) {
+    return this.request(`/masters/${id}/versions`, { params: { page, per_page: perPage, ...extra }, priority });
   }
+  wantsPage(page) { return this.request(this.u('/wants'), { params: { page, per_page: 100 }, priority: true }); }
+  setWant(releaseId, notes) { return this.request(this.u(`/wants/${releaseId}`), { method: 'POST', body: { notes }, priority: true }); }
+  marketStats(id, priority = false) { return this.request(`/marketplace/stats/${id}`, { params: { curr_abbr: this.currency }, priority }); }
   priceSuggestions(id, priority = true) { return this.request(`/marketplace/price_suggestions/${id}`, { priority }); }
   search(params) {
     return this.request('/database/search', { params: { per_page: 50, ...params }, priority: true });

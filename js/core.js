@@ -141,6 +141,7 @@ export async function sync() {
     state.syncedAt = Date.now();
     await saveCache();
     setSync(`${fmtInt(state.items.length)} records · synced`);
+    snapshotValue().catch(() => {});
     emit('collection');
   } catch (e) {
     setSync('<span class="err">Sync failed</span>');
@@ -268,6 +269,7 @@ export async function valueAll() {
   }
   v.running = false;
   emit('value');
+  snapshotValue().catch(() => {});
 }
 export function stopValue() { state.valuation.running = false; }
 
@@ -318,4 +320,20 @@ export function matchOwned({ artist = '', title = '', catalog_numbers = [] }) {
     if (cats.length && i.labels.some((l) => cats.includes(n2(l.catno)))) s += 30;
     return { i, s };
   }).filter((x) => x.s >= 40).sort((x, y) => y.s - x.s).slice(0, 4);
+}
+
+// ---------- value history (weekly snapshots) ----------
+const num = (v) => (typeof v === 'number' ? v : Number(String(v || '').replace(/[^0-9.]/g, '')) || 0);
+export async function valueHistory() { return (await store.get('vhist:' + state.username)) || []; }
+export async function snapshotValue() {
+  if (state.guest || !state.value) return;
+  const hist = await valueHistory();
+  const per = {};
+  for (const i of state.items) { const v = valueOf(i, 'suggested') || valueOf(i, 'lowest'); if (v) per[i.instance] = Math.round(v.value * 100) / 100; }
+  const snap = { at: Date.now(), min: num(state.value.minimum), median: num(state.value.median), max: num(state.value.maximum), records: state.items.length, per };
+  const last = hist[hist.length - 1];
+  if (last && Date.now() - last.at < 6 * 864e5) hist[hist.length - 1] = { ...snap, at: last.at };
+  else hist.push(snap);
+  while (hist.length > 104) hist.shift();
+  await store.set('vhist:' + state.username, hist);
 }
