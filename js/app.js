@@ -9,10 +9,12 @@ import { renderDiscover } from './discover.js';
 import { renderAdd } from './add.js';
 import { renderFlip } from './flip.js';
 import { renderSnap } from './snap.js';
+import { renderInsights } from './insights.js';
+import { originsAll } from './origins.js';
 import { renderValue } from './value.js';
 
 const view = document.getElementById('view');
-const views = { overview: renderOverview, records: renderRecords, flip: renderFlip, value: renderValue, snap: renderSnap, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
+const views = { overview: renderOverview, records: renderRecords, flip: renderFlip, value: renderValue, snap: renderSnap, insights: renderInsights, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
 let current = '';
 let cleanup = null;
 
@@ -102,6 +104,7 @@ async function start(fresh) {
   }
   // Credits fill in quietly in the background; cached for next time.
   setTimeout(() => enrichAll().then(() => valueAll()), 4000);
+  setTimeout(() => originsAll().catch(() => {}), 9000);
 }
 
 // ---------- settings ----------

@@ -389,6 +389,15 @@ export function renderMap(el) {
     if (hit) select(hit.key, true);
   });
 
+  // Arriving from Insights: focus a person.
+  try {
+    const node = sessionStorage.getItem('crate.mapnode');
+    if (node) {
+      sessionStorage.removeItem('crate.mapnode');
+      ui.mode = 'talent'; modeSel.value = 'talent'; ui.min = 1; el.querySelector('#mm-min').value = '1'; ui.selected = node;
+      roleSel.hidden = true;
+    }
+  } catch { /* ignore */ }
   // Arriving from a record's credits: focus its lead artist.
   try {
     const rid = sessionStorage.getItem('crate.mapfocus');

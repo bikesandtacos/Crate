@@ -70,8 +70,8 @@ label.field span.hint { font-weight: 400; color: var(--muted); font-size: 13px; 
 .sync { margin-left: auto; font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .icon-btn { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 10px; color: var(--ink); }
 .icon-btn svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; }
-.tabs { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(6, 1fr); background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
-.tabs a { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; min-height: var(--tabs-h); color: var(--muted); text-decoration: none; font-size: 11px; white-space: nowrap; font-weight: 600; }
+.tabs { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(7, 1fr); background: var(--card); border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom); }
+.tabs a { display: grid; justify-items: center; gap: 2px; padding: 8px 2px; min-height: var(--tabs-h); color: var(--muted); text-decoration: none; font-size: 10.5px; white-space: nowrap; letter-spacing: -.01em; font-weight: 600; }
 .tabs svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .tabs a.on { color: var(--red-ink); }
 @media (min-width: 900px) {
@@ -270,3 +270,19 @@ label.field span.hint { font-weight: 400; color: var(--muted); font-size: 13px; 
 .yt .kind { font: 700 12px/1 var(--body); color: var(--red-ink); }
 .yt b { font-weight: 650; }
 .yt small { color: var(--muted); }
+
+/* insights */
+.sec-h { margin-top: 36px; font-size: 26px; }
+.lede { font-size: 18px; max-width: 60ch; }
+.dual { display: grid; gap: 10px; }
+.dual > div { display: grid; grid-template-columns: minmax(0, 7.5em) minmax(0, 1fr) 5.6em; grid-template-rows: auto auto; column-gap: 10px; row-gap: 3px; align-items: center; font-size: 14px; }
+.dual .lab { grid-row: span 2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dual .track { display: block; height: 8px; background: var(--chip); border-radius: 3px; overflow: hidden; grid-column: 2; }
+.dual .fill { display: block; height: 100%; border-radius: 3px; }
+.dual .fill.own { background: var(--ink); } .dual .fill.play { background: var(--red); }
+.dual .n { grid-column: 3; grid-row: 1 / span 2; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 13px; }
+.readout { margin-top: 14px; }
+.readout p { max-width: 68ch; }
+.readout .step { padding-left: 18px; position: relative; }
+.readout .step::before { content: ""; position: absolute; left: 2px; top: .6em; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+@media (max-width: 380px) { .tabs svg { width: 22px; height: 22px; } }
