@@ -28,6 +28,21 @@ export async function askClaude({ key, model, system, content, maxTokens = 2500 
   return { text, usage: data.usage || null };
 }
 
+// Full Messages API call (multi-turn, optional tools). Returns the raw response.
+export async function callClaude({ key, model, system, messages, tools, maxTokens = 1500 }) {
+  let res;
+  try {
+    res = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: model || DEFAULT_MODEL, max_tokens: maxTokens, system, messages, ...(tools ? { tools } : {}) }),
+    });
+  } catch { throw new Error('Could not reach the Anthropic API.'); }
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error((data && data.error && data.error.message) || `Anthropic API error ${res.status}`);
+  return data;
+}
+
 export function parseJSON(text) {
   const fenced = text.match(/```(?:json)?\s*([\s\S]*?)```/);
   const s = fenced ? fenced[1] : text;

@@ -11,6 +11,7 @@ import { renderFlip } from './flip.js';
 import { renderSnap } from './snap.js';
 import { renderInsights } from './insights.js';
 import { originsAll } from './origins.js';
+import { mountChat } from './chat.js';
 import { renderValue } from './value.js';
 
 const view = document.getElementById('view');
@@ -92,6 +93,7 @@ function renderSetup(errorMsg = '') {
 
 async function start(fresh) {
   document.getElementById('tabs').hidden = false;
+  mountChat();
   const hadCache = await loadCached();
   if (hadCache) {
     setSync(`${fmtInt(state.items.length)} records`);

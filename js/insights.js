@@ -5,7 +5,7 @@ import { origins, originsAll, stopOrigins, loadOrigins, collectionArtists, count
 import { askClaude } from './ai.js';
 
 // Credit groups shown in "The people behind your sound".
-const GROUPS = [
+export const GROUPS = [
   ['producer', 'Producers', /(^|\s|-)produc/i, /executive/i],
   ['engineer', 'Engineers & mixers', /engineer|recorded by|mixed by|mixing|recording/i, /master/i],
   ['writer', 'Songwriters', /written|writer|lyrics|music by|composed|songwriter/i, null],
@@ -16,7 +16,7 @@ const GROUPS = [
 const PLAYER_ROLES = ROLES.filter((r) => !['producer', 'engineer', 'mastering', 'arranger'].includes(r[0]));
 const instrumentOf = (part) => { const r = PLAYER_ROLES.find((x) => x[2].test(part) && !(x[3] && x[3].test(part))); return r ? r[1] : null; };
 
-function people() {
+export function people() {
   const map = new Map();
   const playsBy = new Map();
   for (const p of state.plays) if (p.id) playsBy.set(p.id, (playsBy.get(p.id) || 0) + 1);
@@ -46,7 +46,7 @@ function people() {
   }
   return [...map.values()];
 }
-const score = (n, g) => (g ? n.groups.get(g).size : n.recs.size) + n.artists.size * 2 + n.plays * 1.5;
+export const score = (n, g) => (g ? n.groups.get(g).size : n.recs.size) + n.artists.size * 2 + n.plays * 1.5;
 
 function bars(rows, total, fmt = (n) => (total ? Math.round((n / total) * 100) + '%' : fmtInt(n))) {
   if (!rows.length) return '<p class="muted small">Nothing yet.</p>';
