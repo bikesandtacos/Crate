@@ -29,7 +29,6 @@ export function renderFlip(el) {
   el.onclick = null;
   el.innerHTML = `
   <section class="flip">
-    <div class="flip-bg" id="fl-bg"></div>
     <div class="flip-tools band">
       <select id="fl-order" aria-label="Order">
         <option value="shuffle">Shuffled</option><option value="artist">Artist A–Z</option>
@@ -42,7 +41,7 @@ export function renderFlip(el) {
     ${list.length ? `
     <div class="flip-track" id="fl-track" tabindex="0" aria-label="Record covers, swipe to flip">
       ${list.map((i, n) => `<a class="slide" href="#r-${i.instance}" data-n="${n}">
-        <span class="sleeve">${i.cover || i.thumb ? `<img src="${esc(i.cover || i.thumb)}" alt="${esc(i.artist)} – ${esc(i.title)}" loading="lazy" decoding="async">` : `<span class="nocover">${esc(i.title)}</span>`}</span>
+        <span class="sleeve">${i.cover || i.thumb ? `<img ${Math.abs(n - ui.index) <= 4 ? 'src' : 'data-src'}="${esc(i.cover || i.thumb)}" alt="${esc(i.artist)} – ${esc(i.title)}" width="600" height="600">` : `<span class="nocover">${esc(i.title)}</span>`}</span>
         <span class="cap"><b>${esc(i.artist)}</b><span>${esc(i.title)}</span><small>${esc([i.year || '', i.labels[0] ? i.labels[0].name : '', formatLine(i)].filter(Boolean).join(' · '))}</small></span>
       </a>`).join('')}
     </div>
@@ -63,7 +62,6 @@ export function renderFlip(el) {
   const slides = [...track.children];
   const count = el.querySelector('#fl-count');
   const scrub = el.querySelector('#fl-scrub');
-  const bg = el.querySelector('#fl-bg');
 
   const go = (n, smooth = true) => {
     n = Math.max(0, Math.min(list.length - 1, n));
@@ -87,13 +85,35 @@ export function renderFlip(el) {
     ui.index = n;
     count.textContent = `${fmtInt(n + 1)} of ${fmtInt(list.length)}`;
     scrub.value = n;
-    slides.forEach((s, k) => s.classList.toggle('on', k === n));
-    const src = list[n].cover || list[n].thumb;
-    bg.style.backgroundImage = src ? `url("${src.replace(/"/g, '%22')}")` : 'none';
   };
+  // Scale follows the swipe continuously: centre cover full size, neighbours a touch smaller. No dimming.
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let raf = 0;
+  const shape = () => {
+    raf = 0;
+    const mid = track.scrollLeft + track.clientWidth / 2;
+    const w = slides[0].offsetWidth || 1;
+    const n = current();
+    for (let k = Math.max(0, n - 3); k <= Math.min(slides.length - 1, n + 3); k++) {
+      const c = slides[k].offsetLeft + slides[k].offsetWidth / 2;
+      const d = Math.min(1, Math.abs(c - mid) / w);
+      slides[k].style.setProperty('--s', reduce ? 1 : (1 - 0.06 * d).toFixed(4));
+      slides[k].style.setProperty('--c', (1 - d).toFixed(3));
+    }
+  };
+  // Load covers well before they reach the centre so nothing pops in.
+  const io = new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      if (!e.isIntersecting) continue;
+      const img = e.target.querySelector('img[data-src]');
+      if (img) { img.src = img.dataset.src; img.removeAttribute('data-src'); }
+      io.unobserve(e.target);
+    }
+  }, { root: track, rootMargin: '0px 300%' });
+  slides.forEach((s) => { if (s.querySelector('img[data-src]')) io.observe(s); });
 
   let t;
-  track.addEventListener('scroll', () => { clearTimeout(t); t = setTimeout(update, 60); }, { passive: true });
+  track.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(shape); clearTimeout(t); t = setTimeout(update, 60); }, { passive: true });
   el.querySelector('#fl-prev').onclick = () => go(current() - 1);
   el.querySelector('#fl-next').onclick = () => go(current() + 1);
   scrub.oninput = () => go(Number(scrub.value), false);
@@ -108,6 +128,6 @@ export function renderFlip(el) {
     const s = e.target.closest('.slide');
     if (s && Number(s.dataset.n) !== current()) { e.preventDefault(); go(Number(s.dataset.n)); }
   });
-  requestAnimationFrame(() => { go(ui.index, false); update(); });
-  return () => document.removeEventListener('keydown', onKey);
+  requestAnimationFrame(() => { go(ui.index, false); update(); shape(); });
+  return () => { document.removeEventListener('keydown', onKey); io.disconnect(); };
 }
