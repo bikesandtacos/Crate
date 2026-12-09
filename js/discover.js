@@ -2,6 +2,7 @@ import { state, esc, safeUrl, countBy, toast, fmtInt, enrichCoverage } from './c
 import * as store from './store.js';
 import { askClaude, parseJSON, SUGGEST_SYSTEM } from './ai.js';
 import { playsSummary } from './snap.js';
+import { addWatch, checkWatchNow } from './market.js';
 
 function profile() {
   const items = state.items;
@@ -105,6 +106,15 @@ export function renderDiscover(el) {
       </div>`).join('');
     out.onclick = async (ev) => {
       const b = ev.target.closest('[data-find]');
+      const wb = ev.target.closest('[data-watch]');
+      if (wb) {
+        wb.disabled = true;
+        const item = await addWatch({ master: Number(wb.dataset.watch) || 0, release: Number(wb.dataset.wrel) || 0, artist: wb.dataset.wa, title: wb.dataset.wt, year: Number(wb.dataset.wy) || 0, thumb: wb.dataset.wth });
+        wb.outerHTML = '<b>Watching</b> (<a href="#market">Market watch</a>)';
+        toast(`Watching ${item.title}`);
+        checkWatchNow(item.key).catch(() => {});
+        return;
+      }
       const w = ev.target.closest('[data-want]');
       if (b) {
         const [ai, pi] = b.dataset.find.split('-').map(Number);
@@ -128,6 +138,7 @@ export function renderDiscover(el) {
           li.innerHTML = `<div class="found">${safeUrl(hit.thumb) ? `<img src="${esc(hit.thumb)}" alt="" loading="lazy">` : '<span></span>'}
             <span>${esc(hit.title)}${hit.year ? ` · ${esc(hit.year)}` : ''}<br>
             <a href="${esc(url)}" target="_blank" rel="noopener">Open on Discogs</a>
+            ${owned ? '' : ` · <button data-watch="${hit.type === 'master' ? hit.id : ''}" data-wrel="${hit.type === 'master' ? '' : hit.id}" data-wa="${esc(p.artist)}" data-wt="${esc(p.title)}" data-wy="${esc(p.year || '')}" data-wth="${esc(safeUrl(hit.thumb))}" style="min-height:36px;padding:0 12px">Watch prices</button>`}
             ${owned ? ' · <b>Already in your crate</b>' : !relId ? '' : ` · <button data-want="${relId}" style="min-height:36px;padding:0 12px">Add to wantlist</button>`}</span></div>`;
         } catch (e) {
           toast('Search failed: ' + e.message, true);

@@ -2,7 +2,7 @@
 import { state, countBy, valueHistory, monthHistory, saveMonthHistory, fieldByName, noteValue, playsOf, emit } from './core.js';
 import * as store from './store.js';
 import { people, score, GROUPS } from './insights.js';
-import { market, loadMarket, wantFindings, upgradeFindings } from './market.js';
+import { market, loadMarket, wantFindings, upgradeFindings, watchFindings } from './market.js';
 import { origins, loadOrigins, countryName } from './origins.js';
 
 const REPO = 'bikesandtacos/Crate';
@@ -54,7 +54,12 @@ export async function buildSummary() {
       pressingsChecked: c.versions.length, pressingsForSale: c.versions.filter((v) => v.forSale > 0).length,
       cheapest: c.best ? { releaseId: c.best.id, price: c.best.lowest, suggestedVGplus: c.best.suggested || null, pressing: [String(c.best.released || '').slice(0, 4), c.best.country, c.best.label, c.best.catno].filter(Boolean).join(' · '), url: `https://www.discogs.com/sell/release/${c.best.id}` } : null,
       alerts: c.flags.map((f) => f.text),
-    })).concat(market.wants.filter((w) => !market.checks.has('w:' + w.id)).map((w) => ({ releaseId: w.id, artist: w.artist, title: w.title, year: w.year, target: w.target, checked: null }))),
+    })).concat(watchFindings().map(({ w, c }) => ({
+      source: 'Crate watchlist', artist: w.artist, title: w.title, year: w.year, target: w.target, preference: [w.original ? 'original pressing' : '', w.country].filter(Boolean).join(', ') || undefined, notes: w.notes || undefined,
+      checked: c ? new Date(c.at).toISOString().slice(0, 10) : null,
+      cheapest: c && c.best ? { releaseId: c.best.id, price: c.best.lowest, suggestedVGplus: c.best.suggested || null, pressing: [String(c.best.released || '').slice(0, 4), c.best.country, c.best.label, c.best.catno].filter(Boolean).join(' · '), url: `https://www.discogs.com/sell/release/${c.best.id}` } : null,
+      alerts: c ? c.flags.map((f) => f.text) : [],
+    }))).concat(market.wants.filter((w) => !market.checks.has('w:' + w.id)).map((w) => ({ releaseId: w.id, artist: w.artist, title: w.title, year: w.year, target: w.target, checked: null }))),
     priceHistory: (await monthHistory()).map((h) => ({ month: h.month, min: h.min, median: h.median, max: h.max, records: h.records, owned: h.owned, per: h.per })),
     upgrades: upgradeFindings().map(({ i, c, reissue, cond }) => ({
       owned: `${i.artist} – ${i.title}`, ownedAs: [reissue ? 'reissue' : '', cond || noteValue(i, mc)].filter(Boolean).join(', '), plays: playsOf(i).length, rating: i.rating,

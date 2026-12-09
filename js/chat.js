@@ -4,6 +4,7 @@ import * as store from './store.js';
 import { callClaude } from './ai.js';
 import { people, score, GROUPS } from './insights.js';
 import { origins, countryName } from './origins.js';
+import { market, loadMarket, priceTitle, addWatch, removeWatch, watchFindings, wantFindings } from './market.js';
 
 const convo = { messages: [], busy: false, speak: false };
 let panel; let log; let input; let micBtn; let rec = null; let listening = false;
@@ -11,6 +12,7 @@ let panel; let log; let input; let micBtn; let rec = null; let listening = false
 const SYSTEM = `You are the assistant inside Crate, a record collector's app built on his Discogs collection. He collects vinyl and loves the Grateful Dead, Billy Strings, Tedeschi Trucks Band, Sturgill Simpson and the jam/bluegrass/Americana world, but go by the data.
 Use the tools to answer anything about his collection, credits, plays or values. Never state a fact about his collection that a tool did not return. General music knowledge (history, who played on what, what to listen to next) is welcome; when it goes beyond the tool data, say so briefly.
 When you mention a record from his collection, link it as [[r:INSTANCE|Title]] using the instance number from the tools.
+You are also his record-shopping advisor. Use discogs_search to identify albums and pressings, price_check to see what each pressing is listed for right now versus Discogs' suggested prices, and the watchlist tools to track things. Judge value plainly: an asking price well under the VG+ suggestion is a deal, at NM suggestion or above is full retail. Discogs only exposes the cheapest listing and count per pressing, not each seller's grading or shipping, so send him to the listings link to vet sellers. Explain which pressings matter (originals vs reissues, notable masterings) when you know; say when that is general knowledge. Only add to his Crate watchlist or Discogs wantlist when he asks.
 He reads on a phone: lead with the answer, keep it short (under ~150 words unless he asks for more), use short lists when listing. Plain text with **bold** and "- " bullets only. Be direct; no filler.`;
 
 function brief(i) {
@@ -40,6 +42,18 @@ const TOOLS = [
     input_schema: { type: 'object', properties: { role: { type: 'string', enum: GROUPS.map((g) => g[0]) }, limit: { type: 'integer' } }, required: ['role'] } },
   { name: 'find_person', description: 'Every record in the collection a person is credited on (as artist or in credits), with their roles.',
     input_schema: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] } },
+  { name: 'discogs_search', description: 'Search the whole Discogs database (not just his collection) to identify an album (type master) or specific pressings (type release).',
+    input_schema: { type: 'object', properties: { query: { type: 'string' }, artist: { type: 'string' }, title: { type: 'string' }, type: { type: 'string', enum: ['master', 'release'] }, barcode: { type: 'string' }, catno: { type: 'string' }, country: { type: 'string' }, limit: { type: 'integer' } } } },
+  { name: 'price_check', description: 'Live Discogs marketplace check: every vinyl pressing of an album (master_id) or one pressing (release_id), with copies for sale, lowest price, and suggested VG+/NM prices for the cheapest. Slow-ish (about 1 second per pressing).',
+    input_schema: { type: 'object', properties: { master_id: { type: 'integer' }, release_id: { type: 'integer' }, original_only: { type: 'boolean', description: 'Only pressings from the original release year' }, country: { type: 'string', description: 'e.g. US, UK, Germany, Japan' } } } },
+  { name: 'watchlist', description: 'His Crate watchlist and Discogs wantlist with the latest market findings and alerts.',
+    input_schema: { type: 'object', properties: {} } },
+  { name: 'watch_add', description: 'Add an album to his Crate watchlist (tracked daily while the app is open and reported in his Friday email). Only when he asks.',
+    input_schema: { type: 'object', properties: { master_id: { type: 'integer' }, release_id: { type: 'integer' }, artist: { type: 'string' }, title: { type: 'string' }, year: { type: 'integer' }, target: { type: 'number' }, original_only: { type: 'boolean' }, country: { type: 'string' }, notes: { type: 'string' } }, required: ['artist', 'title'] } },
+  { name: 'watch_remove', description: 'Remove an item from his Crate watchlist by key.',
+    input_schema: { type: 'object', properties: { key: { type: 'string' } }, required: ['key'] } },
+  { name: 'wantlist_add', description: 'Add a specific pressing (release_id) to his Discogs wantlist. Only when he explicitly asks.',
+    input_schema: { type: 'object', properties: { release_id: { type: 'integer' } }, required: ['release_id'] } },
   { name: 'listening', description: 'Turntable plays logged in the app over the last N days, with counts by artist.',
     input_schema: { type: 'object', properties: { days: { type: 'integer' } } } },
 ];
@@ -107,6 +121,30 @@ async function runTool(name, x) {
     }
     return { matches: out.length, records: out.slice(0, 40), note: `Credits are loaded for ${state.details.size} of ${new Set(items.map((i) => i.id)).size} releases.` };
   }
+  if (name === 'discogs_search') {
+    const r = await state.api.search({ q: x.query, artist: x.artist, release_title: x.title, type: x.type || 'master', barcode: x.barcode, catno: x.catno, country: x.country, per_page: Math.min(15, x.limit || 8) });
+    return ((r && r.results) || []).map((h) => ({ type: h.type, id: h.id, master_id: h.master_id || (h.type === 'master' ? h.id : null), title: h.title, year: h.year, country: h.country, format: (h.format || []).join(', '), label: (h.label || [])[0], catno: h.catno, have: h.community && h.community.have, want: h.community && h.community.want,
+      owned: state.items.some((i) => i.id === h.id || (h.type === 'master' && i.master === h.id)) }));
+  }
+  if (name === 'price_check') {
+    if (!x.master_id && !x.release_id) return { error: 'Need master_id or release_id' };
+    const r = await priceTitle({ master: x.master_id || 0, release: x.release_id || 0, original: !!x.original_only, country: x.country || '', priority: true });
+    const owned = state.items.filter((i) => (x.master_id && i.master === x.master_id) || i.id === x.release_id).map((i) => ({ instance: i.instance, pressing: i.labels[0] ? `${i.labels[0].name} ${i.labels[0].catno}` : '', year: i.year }));
+    return { original_year: r.masterYear || null, pressings_checked: r.versions.length, you_own: owned,
+      pressings: r.versions.sort((a, b) => (a.lowest ?? 1e9) - (b.lowest ?? 1e9)).slice(0, 15).map((v) => ({ release_id: v.id, pressing: [String(v.released || '').slice(0, 4), v.country, v.label, v.catno].filter(Boolean).join(' · '), format: v.format, for_sale: v.forSale, lowest: v.lowest, suggested_vgplus: v.suggested || null, suggested_nm: v.suggestedNM || null, listings_url: `https://www.discogs.com/sell/release/${v.id}` })) };
+  }
+  if (name === 'watchlist') {
+    await loadMarket();
+    const f = (c) => (c ? { checked: new Date(c.at).toISOString().slice(0, 10), cheapest: c.best ? { price: c.best.lowest, pressing: [c.best.country, c.best.label, c.best.catno].filter(Boolean).join(' · '), url: `https://www.discogs.com/sell/release/${c.best.id}` } : null, alerts: c.flags.map((z) => z.text) } : { checked: null });
+    return { crate_watchlist: watchFindings().map(({ w, c }) => ({ key: w.key, artist: w.artist, title: w.title, target: w.target, original_only: w.original, country: w.country, notes: w.notes, ...f(c) })),
+      discogs_wantlist: market.wants.slice(0, 60).map((w) => ({ release_id: w.id, artist: w.artist, title: w.title, target: w.target, ...f(market.checks.get('w:' + w.id)) })) };
+  }
+  if (name === 'watch_add') {
+    const w = await addWatch({ master: x.master_id || 0, release: x.release_id || 0, artist: x.artist, title: x.title, year: x.year || 0, target: x.target || null, original: !!x.original_only, country: x.country || '', notes: x.notes || '' });
+    return { added: true, key: w.key, note: 'Prices are checked while Crate is open and in the Friday email. See Explore → Market watch.' };
+  }
+  if (name === 'watch_remove') { await removeWatch(x.key); return { removed: true }; }
+  if (name === 'wantlist_add') { await state.api.addWant(x.release_id); return { added_to_discogs_wantlist: x.release_id }; }
   if (name === 'listening') {
     const since = Date.now() - (x.days || 30) * 864e5;
     const pl = state.plays.filter((p) => Date.parse(p.at) > since);
@@ -169,7 +207,7 @@ async function send(text) {
         if (convo.speak && 'speechSynthesis' in window) { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance(plain(text2))); }
         break;
       }
-      thinking.innerHTML = `<p class="muted"><span class="spin"></span> Checking your ${calls.map((c) => ({ search_collection: 'collection', get_record: 'record', collection_overview: 'collection stats', top_people: 'credits', find_person: 'credits', listening: 'plays' }[c.name] || 'data')).join(' and ')}…</p>`;
+      thinking.innerHTML = `<p class="muted"><span class="spin"></span> Checking your ${calls.map((c) => ({ search_collection: 'collection', get_record: 'record', collection_overview: 'collection stats', top_people: 'credits', find_person: 'credits', listening: 'plays', discogs_search: 'Discogs', price_check: 'marketplace prices', watchlist: 'watchlist', watch_add: 'watchlist', watch_remove: 'watchlist', wantlist_add: 'wantlist' }[c.name] || 'data')).join(' and ')}…</p>`;
       const results = [];
       for (const c of calls) {
         let out;
@@ -238,7 +276,7 @@ export function mountChat() {
       <button id="ch-close" aria-label="Close">×</button></header>
     <div class="log" id="ch-log" aria-live="polite">
       <div class="msg bot"><p>Ask me anything about your records: who played on what, what to spin tonight, what you own from a scene, what’s worth the most, or general music history.</p>
-      <div class="sugg">${['What should I spin tonight?', 'Which producers show up most?', 'What did I play most this month?', 'Tell me about this record'].map((q) => `<button data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>
+      <div class="sugg">${['What should I spin tonight?', 'Find me an original pressing of Europe ’72 under $80', 'What’s on my watchlist?', 'Tell me about this record'].map((q) => `<button data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div></div>
     </div>
     <form id="ch-form" autocomplete="off">
       <button type="button" id="ch-mic" aria-label="Speak"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>

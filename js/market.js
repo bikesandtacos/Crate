@@ -5,6 +5,7 @@ import * as store from './store.js';
 
 export const market = {
   wants: [], wantsAt: 0,
+  watch: [],          // Crate-only watchlist: {key, master, release, artist, title, year, thumb, target, original, country, notes, added}
   checks: new Map(),   // key ("w:<releaseId>" or "u:<instance>") -> {at, versions:[...], flags:[...], best}
   running: false, done: 0, total: 0, error: '', loaded: false,
 };
@@ -20,11 +21,12 @@ export async function loadMarket() {
     market.wants = saved.wants || [];
     market.wantsAt = saved.wantsAt || 0;
     market.checks = new Map(saved.checks || []);
+    market.watch = saved.watch || [];
   }
   market.loaded = true;
 }
 async function save() {
-  await store.set(k(), { wants: market.wants, wantsAt: market.wantsAt, checks: [...market.checks.entries()] });
+  await store.set(k(), { wants: market.wants, wantsAt: market.wantsAt, watch: market.watch, checks: [...market.checks.entries()] });
 }
 
 function normWant(w) {
@@ -87,31 +89,78 @@ function compare(prev, versions) {
   return flags;
 }
 
-async function checkWant(w) {
-  const key = 'w:' + w.id;
-  const prev = market.checks.get(key);
-  const list = await versionsFor(w.master, w.format, w.id);
+const masterYears = new Map();
+async function masterYear(id) {
+  if (!id) return 0;
+  if (!masterYears.has(id)) { try { masterYears.set(id, (await state.api.master(id)).year || 0); } catch { masterYears.set(id, 0); } }
+  return masterYears.get(id);
+}
+const ctry = (s) => String(s || '').toLowerCase().replace(/^(usa|united states)$/, 'us').replace(/^(uk|united kingdom|england)$/, 'uk');
+
+// Price every matching pressing of a title. opts: {master, release, format, target, original, country, priority}
+export async function priceTitle(opts) {
+  const { master, release, format = 'Vinyl', original = false, country = '', priority = false } = opts;
+  let list = master
+    ? ((await state.api.masterVersions(master, 1, VERSIONS_PER_TITLE, { format, sort: 'released', sort_order: 'asc' }, priority)).versions || [])
+    : [{ id: release }];
+  if (master && release && !list.some((x) => x.id === release)) list.push({ id: release });
+  const my = original ? await masterYear(master) : 0;
+  if (original && my) list = list.filter((v) => String(v.released || '').slice(0, 4) === String(my));
+  if (country) list = list.filter((v) => !v.country || ctry(v.country) === ctry(country));
   const versions = [];
   for (const v of list) {
-    if (!market.running) return;
+    if (!priority && !market.running) break;
     try {
-      const s = await stats(v.id);
-      versions.push({ id: v.id, title: v.title || w.title, country: v.country || '', released: v.released || '', label: v.label || '', catno: v.catno || '', format: v.format || '', exact: v.id === w.id, ...s });
-    } catch { /* skip one version */ }
+      const st = await state.api.marketStats(v.id, priority);
+      versions.push({ id: v.id, title: v.title || '', country: v.country || '', released: v.released || '', label: v.label || '', catno: v.catno || '', format: v.format || '', exact: v.id === release,
+        lowest: st && st.lowest_price ? st.lowest_price.value : null, forSale: st ? st.num_for_sale || 0 : 0 });
+    } catch { /* skip */ }
   }
-  const flags = prev ? compare(prev, versions) : [];
   const forSale = versions.filter((v) => v.forSale > 0 && v.lowest != null).sort((a, b) => a.lowest - b.lowest);
-  const best = forSale[0] || null;
-  if (best && w.target && best.lowest <= w.target) flags.unshift({ type: 'target', id: best.id, text: `Under your $${w.target} target` });
-  // Value check on the cheapest copy: compare with Discogs' suggested VG+ price.
-  if (best) {
-    try {
-      const ps = await getPrices(best.id, false);
-      const ref = ps && ps[DEFAULT_COND] && ps[DEFAULT_COND].value;
-      if (ref) { best.suggested = ref; if (best.lowest <= ref * 0.8) flags.push({ type: 'deal', id: best.id, text: `Cheapest is ${Math.round((1 - best.lowest / ref) * 100)}% under the VG+ suggested price` }); }
-    } catch { /* no suggestions available */ }
+  for (const v of forSale.slice(0, priority ? 3 : 1)) {
+    try { const ps = await getPrices(v.id, priority); if (ps && ps[DEFAULT_COND]) v.suggested = ps[DEFAULT_COND].value; if (ps && ps['Near Mint (NM or M-)']) v.suggestedNM = ps['Near Mint (NM or M-)'].value; } catch { /* none */ }
   }
-  market.checks.set(key, { at: Date.now(), versions, flags, best, firstCheck: !prev });
+  return { versions, best: forSale[0] || null, masterYear: my };
+}
+
+async function checkTitle(key, opts) {
+  const prev = market.checks.get(key);
+  const r = await priceTitle(opts);
+  if (!market.running && !opts.priority) return;
+  const flags = prev ? compare(prev, r.versions) : [];
+  const best = r.best;
+  if (best && opts.target && best.lowest <= opts.target) flags.unshift({ type: 'target', id: best.id, text: `Under your $${opts.target} target` });
+  if (best && best.suggested && best.lowest <= best.suggested * 0.8) flags.push({ type: 'deal', id: best.id, text: `Cheapest is ${Math.round((1 - best.lowest / best.suggested) * 100)}% under the VG+ suggested price` });
+  market.checks.set(key, { at: Date.now(), versions: r.versions, flags, best, masterYear: r.masterYear, firstCheck: !prev });
+}
+
+// ---- Crate watchlist ----
+export async function addWatch(w) {
+  await loadMarket();
+  const key = 'c:' + (w.master ? 'm' + w.master : 'r' + w.release) + (w.original ? ':o' : '') + (w.country ? ':' + ctry(w.country) : '');
+  const existing = market.watch.find((x) => x.key === key);
+  const item = { key, master: w.master || 0, release: w.release || 0, artist: w.artist || '', title: w.title || '', year: w.year || 0, thumb: w.thumb || '',
+    target: w.target || null, original: !!w.original, country: w.country || '', notes: w.notes || '', added: existing ? existing.added : Date.now() };
+  if (existing) { for (const f of ['year', 'thumb', 'notes', 'artist', 'title']) if (!item[f]) item[f] = existing[f]; Object.assign(existing, item); } else market.watch.unshift(item);
+  await save(); emit('market');
+  return item;
+}
+export async function removeWatch(key) {
+  market.watch = market.watch.filter((x) => x.key !== key);
+  market.checks.delete('w:' + key);
+  await save(); emit('market');
+}
+export async function checkWatchNow(key) {
+  const w = market.watch.find((x) => x.key === key);
+  if (!w) return null;
+  await checkTitle('w:' + key, { master: w.master, release: w.release, target: w.target, original: w.original, country: w.country, priority: true });
+  await save(); emit('market');
+  return market.checks.get('w:' + key);
+}
+export function watchFindings() { return market.watch.map((w) => ({ w, c: market.checks.get('w:' + w.key) })); }
+
+async function checkWant(w) {
+  await checkTitle('w:' + w.id, { master: w.master, release: w.id, format: w.format, target: w.target });
 }
 
 // Upgrade candidates: reissues or worn copies of records you care about.
@@ -157,6 +206,7 @@ export async function marketAll({ budget = 40 } = {}) {
     const age = (key) => (market.checks.get(key) || { at: 0 }).at;
     const jobs = [
       ...market.wants.map((w) => ({ key: 'w:' + w.id, run: () => checkWant(w) })),
+      ...market.watch.map((w) => ({ key: 'w:' + w.key, run: () => checkTitle('w:' + w.key, { master: w.master, release: w.release, target: w.target, original: w.original, country: w.country }) })),
       ...upgradeCandidates().slice(0, 25).map((x) => ({ key: 'u:' + x.i.instance, run: () => checkUpgrade(x.i) })),
     ].filter((j) => Date.now() - age(j.key) > DAY).sort((a, b) => age(a.key) - age(b.key)).slice(0, budget);
     market.total = jobs.length; market.done = 0;
