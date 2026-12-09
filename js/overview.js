@@ -64,7 +64,7 @@ function draw(el) {
       ${wall.length ? `<div class="coverwall">${wall.map((i) => `<a href="#r-${i.instance}" title="${esc(i.artist)} – ${esc(i.title)}"><img src="${esc(i.thumb)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}
     </div>
     <div class="stats">
-      ${state.guest ? '' : `<div class="stat value"><b>${esc(v ? v.median : '—')}</b><span>Collection value (Discogs median)${v ? `<br>Range ${esc(v.minimum)} to ${esc(v.maximum)}` : ''}</span></div>`}
+      ${state.guest ? '' : `<div class="stat value"><b>${esc(v ? v.median : '—')}</b><span>Collection value (Discogs median)${v ? `<br>Range ${esc(v.minimum)} to ${esc(v.maximum)}` : ''}<br><a href="#prices" style="color:inherit;font-weight:600">Price trends ›</a></span></div>`}
       <div class="stat"><b>${fmtInt(n)}</b><span>Records</span></div>
       <div class="stat"><b>${fmtInt(artists.length)}</b><span>Artists</span></div>
       <div class="stat"><b>${fmtInt(labels.length)}</b><span>Labels</span></div>

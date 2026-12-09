@@ -8,7 +8,7 @@ export function renderValue(el) {
   const v = state.value;
   el.innerHTML = `
   <section class="band">
-    <p class="small" style="margin:0"><a href="#overview">‹ Overview</a></p>
+    <p class="small" style="margin:0"><a href="#overview">‹ Overview</a>${state.guest ? '' : ' · <a href="#prices">Price trends</a>'}</p>
     <h1>${state.guest ? 'Records by market price' : 'What your records are worth'}</h1>
     <p class="muted">${v ? `Discogs values the whole collection at <b>${esc(v.minimum)}</b> to <b>${esc(v.maximum)}</b>, with a median of <b>${esc(v.median)}</b>. ` : ''}Below is each record, priced one of two ways.</p>
     ${state.guest ? '' : '<div class="card" id="v-hist" style="margin:14px 0"></div>'}

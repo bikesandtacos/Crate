@@ -349,3 +349,22 @@ label.field span.hint { font-weight: 400; color: var(--muted); font-size: 13px; 
 .sc-foot { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; align-items: center; padding: 6px 16px 18px; }
 .sc-foot .btn { background: #222; color: #fff; border-color: #444; }
 .sc-type { width: 150px; display: inline-block; background: #111; color: #fff; border-color: #444; }
+
+/* price trends */
+.up { color: var(--green); } .down { color: var(--red-ink); }
+.stat b.up, .stat b.down { font-size: clamp(22px, 3.4vw, 30px); }
+.events { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.events li { padding: 10px 14px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--red); border-radius: 8px; font-size: 15px; }
+table.gt, table.rk { width: 100%; border-collapse: collapse; font-size: 14px; }
+.gt th { text-align: left; font-weight: 600; color: var(--muted); font-size: 12px; padding: 6px; border-bottom: 1px solid var(--line); }
+.gt td, .rk td { padding: 7px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.gt .num, .rk .num, .gt th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gt small { color: inherit; opacity: .8; }
+.rk td.n { color: var(--muted); width: 2em; }
+.mv { font-size: 12px; font-weight: 700; color: var(--muted); white-space: nowrap; }
+.mv.up { color: var(--green); } .mv.down { color: var(--red-ink); } .mv.new { color: var(--blue); }
+button.vrow.prow { all: unset; box-sizing: border-box; cursor: pointer; display: grid; grid-template-columns: 48px minmax(0, 1fr) auto auto; gap: 12px; align-items: center; padding: 8px; border-radius: 10px; width: 100%; }
+button.vrow.prow:hover { background: var(--card); }
+button.vrow.prow:focus-visible { outline: 3px solid var(--blue); }
+.drill { padding: 6px 8px 16px 68px; }
+@media (max-width: 600px) { .drill { padding-left: 8px; } button.vrow.prow > span:nth-child(3) { display: none; } button.vrow.prow { grid-template-columns: 48px minmax(0, 1fr) auto; } }

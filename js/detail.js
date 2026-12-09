@@ -1,4 +1,6 @@
 import { checkUpgrade, upgradeCandidates, market, loadMarket } from './market.js';
+import { monthHistory } from './core.js';
+import { lineChart, monthLabel } from './charts.js';
 import { state, esc, safeUrl, fmtInt, money, getDetail, getPrices, noteValue, folderName, updateItem, removeItem, toast, logPlay, playsOf } from './core.js';
 
 const sheet = document.getElementById('sheet');
@@ -73,6 +75,7 @@ function render(item, d, _h) {
 
   ${state.guest ? guestCopy(item) : `<section class="d-sec card mine" id="mine"><h2>Your copy</h2>${mineForm(item, d)}</section>`}
 
+  ${!state.guest ? '<section class="d-sec card" id="phist" hidden></section>' : ''}
   ${!state.guest && item.master ? '<section class="d-sec card" id="upgrade"></section>' : ''}
 
   <section class="d-sec" id="history"><h2>Album history</h2><p class="muted small"><span class="spin"></span> Loading original release and pressings…</p></section>
@@ -90,7 +93,7 @@ function render(item, d, _h) {
 
   ${d && d.notes ? `<section class="d-sec"><h2>Release notes</h2><p class="small" style="white-space:pre-line">${esc(d.notes)}</p></section>` : ''}`;
 
-  if (!state.guest) { wireMine(item, d); wireUpgrade(item); }
+  if (!state.guest) { wireMine(item, d); wireUpgrade(item); priceHistory(item); }
   const mapLink = box.querySelector('[data-focus]');
   if (mapLink) mapLink.addEventListener('click', () => { try { sessionStorage.setItem('crate.mapfocus', String(item.id)); } catch { /* ignore */ } });
 }
@@ -267,3 +270,22 @@ async function wireUpgrade(item) {
   paint(market.checks.get('u:' + item.instance));
 }
 function box_() { return document.querySelector('#sheet-content #upgrade'); }
+
+let phCleanup = null;
+async function priceHistory(item) {
+  const box = document.querySelector('#sheet-content #phist');
+  if (!box) return;
+  const hist = (await monthHistory()).filter((h) => h.per && h.per[item.instance]);
+  if (!hist.length) return;
+  const sug = hist.map((h) => h.per[item.instance][0]); const low = hist.map((h) => h.per[item.instance][1]);
+  const cur = sug[sug.length - 1] ?? low[low.length - 1];
+  const firstV = sug[0] ?? low[0];
+  box.hidden = false;
+  box.innerHTML = `<h2>Price history</h2>
+    <p class="small">${hist.length > 1 ? `Now ${esc(money(cur))}, ${cur >= firstV ? 'up' : 'down'} ${esc(money(Math.abs(cur - firstV)))} since ${esc(monthLabel(hist[0].month))}.` : `Tracking since ${esc(monthLabel(hist[0].month))}: ${esc(money(cur))}. The line appears after next month’s snapshot.`}</p>
+    ${hist.length > 1 ? '<div class="fig" style="min-height:170px;height:180px"><svg id="ph-svg"></svg></div><p class="legend small"><span><i style="background:var(--ink)"></i>Suggested for your condition</span><span><i style="background:var(--red)"></i>Lowest listed</span></p>' : ''}
+    <p class="small" style="margin:6px 0 0"><a href="#prices">All price trends ›</a></p>`;
+  const svg = box.querySelector('#ph-svg');
+  if (phCleanup) phCleanup();
+  if (svg) phCleanup = lineChart(svg, hist.map((h) => monthLabel(h.month)), [{ label: 'Suggested', color: 'var(--ink)', values: sug }, { label: 'Lowest', color: 'var(--red)', values: low }]);
+}

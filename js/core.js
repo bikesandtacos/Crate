@@ -234,10 +234,13 @@ export function money(v) {
 }
 
 // ---------- value ----------
-const PRICE_TTL = 14 * 24 * 3600 * 1000;
+// Prices are refreshed once per calendar month.
+export function monthStart(d = new Date()) { return new Date(d.getFullYear(), d.getMonth(), 1).getTime(); }
+export function monthKey(t = Date.now()) { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; }
+const fresh = (at) => at && at >= monthStart();
 export async function getPrices(id, priority = true) {
   const c = state.prices.get(id);
-  if (c && Date.now() - c.at < PRICE_TTL) return c.data;
+  if (c && fresh(c.at)) return c.data;
   const data = await state.api.priceSuggestions(id, priority);
   const rec = { at: Date.now(), data: data || {} };
   state.prices.set(id, rec);
@@ -249,7 +252,7 @@ export async function valueAll() {
   const v = state.valuation;
   if (state.guest) return;
   if (v.running) return;
-  const todo = [...new Set(state.items.map((i) => i.id))].filter((id) => { const c = state.prices.get(id); return !c || Date.now() - c.at > PRICE_TTL; });
+  const todo = [...new Set(state.items.map((i) => i.id))].filter((id) => { const c = state.prices.get(id); return !c || !fresh(c.at); });
   v.running = true; v.error = ''; v.total = todo.length; v.done = 0;
   emit('value');
   for (const id of todo) {
@@ -269,7 +272,30 @@ export async function valueAll() {
   }
   v.running = false;
   emit('value');
+  // Without seller settings Discogs gives no suggested prices; track lowest listings instead.
+  if (v.error && !state.prices.size) await lowestAll();
   snapshotValue().catch(() => {});
+}
+
+export async function lowestAll() {
+  const v = state.valuation;
+  const ids = [...new Set(state.items.map((i) => i.id))].filter((id) => { const d = state.details.get(id); return d && !fresh(d.priceAt || d.fetched); });
+  if (!ids.length) return;
+  v.running = true; v.total = ids.length; v.done = 0; emit('value');
+  for (const id of ids) {
+    if (!v.running) break;
+    try {
+      const st = await state.api.marketStats(id, false);
+      const d = state.details.get(id);
+      d.lowest_price = st && st.lowest_price ? st.lowest_price.value : null;
+      d.num_for_sale = st ? st.num_for_sale || 0 : 0;
+      d.priceAt = Date.now();
+      await store.set('rel:' + id, d);
+    } catch (e) { if (e.status === 0 || e.status === 401) break; }
+    v.done++;
+    if (v.done % 10 === 0) emit('value');
+  }
+  v.running = false; emit('value');
 }
 export function stopValue() { state.valuation.running = false; }
 
@@ -324,16 +350,38 @@ export function matchOwned({ artist = '', title = '', catalog_numbers = [] }) {
 
 // ---------- value history (weekly snapshots) ----------
 const num = (v) => (typeof v === 'number' ? v : Number(String(v || '').replace(/[^0-9.]/g, '')) || 0);
-export async function valueHistory() { return (await store.get('vhist:' + state.username)) || []; }
+// Monthly snapshots: one entry per calendar month, updated through the month as prices load.
+// per: { instance: [suggestedForCondition|null, lowestListed|null] }
+export async function monthHistory() {
+  let hist = (await store.get('mhist:' + state.username)) || null;
+  if (!hist) {
+    // Fold earlier weekly snapshots into months.
+    const old = (await store.get('vhist:' + state.username)) || [];
+    const byMonth = new Map();
+    for (const h of old) byMonth.set(monthKey(h.at), { month: monthKey(h.at), at: h.at, min: h.min, median: h.median, max: h.max, records: h.records, per: Object.fromEntries(Object.entries(h.per || {}).map(([k, v]) => [k, [v, null]])) });
+    hist = [...byMonth.values()];
+    await store.set('mhist:' + state.username, hist);
+  }
+  return hist;
+}
+export async function saveMonthHistory(hist) { await store.set('mhist:' + state.username, hist); }
+export async function valueHistory() {
+  return (await monthHistory()).map((h) => ({ ...h, per: Object.fromEntries(Object.entries(h.per || {}).map(([k, v]) => [k, v[0] != null ? v[0] : v[1]]).filter(([, v]) => v != null)) }));
+}
 export async function snapshotValue() {
-  if (state.guest || !state.value) return;
-  const hist = await valueHistory();
+  if (state.guest || !state.items.length) return;
+  const hist = await monthHistory();
   const per = {};
-  for (const i of state.items) { const v = valueOf(i, 'suggested') || valueOf(i, 'lowest'); if (v) per[i.instance] = Math.round(v.value * 100) / 100; }
-  const snap = { at: Date.now(), min: num(state.value.minimum), median: num(state.value.median), max: num(state.value.maximum), records: state.items.length, per };
-  const last = hist[hist.length - 1];
-  if (last && Date.now() - last.at < 6 * 864e5) hist[hist.length - 1] = { ...snap, at: last.at };
-  else hist.push(snap);
-  while (hist.length > 104) hist.shift();
-  await store.set('vhist:' + state.username, hist);
+  for (const i of state.items) {
+    const sug = valueOf(i, 'suggested'); const low = valueOf(i, 'lowest');
+    if (sug || low) per[i.instance] = [sug ? Math.round(sug.value * 100) / 100 : null, low ? Math.round(low.value * 100) / 100 : null];
+  }
+  const v = state.value || {};
+  const snap = { month: monthKey(), at: Date.now(), min: num(v.minimum), median: num(v.median), max: num(v.maximum), records: state.items.length, owned: state.items.map((i) => i.instance), per };
+  const i = hist.findIndex((h) => h.month === snap.month);
+  if (i >= 0) hist[i] = snap; else hist.push(snap);
+  hist.sort((a, b) => a.month.localeCompare(b.month));
+  while (hist.length > 60) hist.shift();
+  await saveMonthHistory(hist);
+  emit('history');
 }

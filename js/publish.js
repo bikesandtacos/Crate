@@ -1,5 +1,5 @@
 // Publishes a compact collection summary to the GitHub repo so the Friday scout can read it.
-import { state, countBy, valueHistory, fieldByName, noteValue, playsOf } from './core.js';
+import { state, countBy, valueHistory, monthHistory, saveMonthHistory, fieldByName, noteValue, playsOf, emit } from './core.js';
 import * as store from './store.js';
 import { people, score, GROUPS } from './insights.js';
 import { market, loadMarket, wantFindings, upgradeFindings } from './market.js';
@@ -55,6 +55,7 @@ export async function buildSummary() {
       cheapest: c.best ? { releaseId: c.best.id, price: c.best.lowest, suggestedVGplus: c.best.suggested || null, pressing: [String(c.best.released || '').slice(0, 4), c.best.country, c.best.label, c.best.catno].filter(Boolean).join(' · '), url: `https://www.discogs.com/sell/release/${c.best.id}` } : null,
       alerts: c.flags.map((f) => f.text),
     })).concat(market.wants.filter((w) => !market.checks.has('w:' + w.id)).map((w) => ({ releaseId: w.id, artist: w.artist, title: w.title, year: w.year, target: w.target, checked: null }))),
+    priceHistory: (await monthHistory()).map((h) => ({ month: h.month, min: h.min, median: h.median, max: h.max, records: h.records, owned: h.owned, per: h.per })),
     upgrades: upgradeFindings().map(({ i, c, reissue, cond }) => ({
       owned: `${i.artist} – ${i.title}`, ownedAs: [reissue ? 'reissue' : '', cond || noteValue(i, mc)].filter(Boolean).join(', '), plays: playsOf(i).length, rating: i.rating,
       original: { year: c.masterYear, price: c.best.lowest, pressing: [c.best.country, c.best.label, c.best.catno].filter(Boolean).join(' · '), url: `https://www.discogs.com/sell/release/${c.best.id}` },
@@ -83,4 +84,18 @@ export async function publishSummary({ force = false } = {}) {
   if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.message || `GitHub ${res.status}`); }
   store.setting('publishedAt', String(Date.now()));
   return { ok: true, at: Date.now() };
+}
+
+// On a new device (or after clearing data), pull monthly price history back from the published summary.
+export async function restoreHistory() {
+  const local = await monthHistory();
+  const res = await fetch(`https://raw.githubusercontent.com/${REPO}/main/${PATH}`, { cache: 'no-store' });
+  if (!res.ok) return;
+  const remote = (await res.json()).priceHistory || [];
+  const have = new Set(local.map((h) => h.month));
+  const add = remote.filter((h) => h.month && !have.has(h.month)).map((h) => ({ ...h, at: Date.parse(h.month + '-15') }));
+  if (!add.length) return;
+  const merged = local.concat(add).sort((a, b) => a.month.localeCompare(b.month));
+  await saveMonthHistory(merged);
+  emit('history');
 }

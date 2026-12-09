@@ -14,11 +14,12 @@ import { originsAll } from './origins.js';
 import { mountChat } from './chat.js';
 import { renderMarket } from './marketview.js';
 import { marketAll } from './market.js';
-import { publishSummary } from './publish.js';
+import { publishSummary, restoreHistory } from './publish.js';
+import { renderPrices } from './prices.js';
 import { renderValue } from './value.js';
 
 const view = document.getElementById('view');
-const views = { overview: renderOverview, records: renderRecords, flip: renderFlip, value: renderValue, snap: renderSnap, insights: renderInsights, market: renderMarket, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
+const views = { overview: renderOverview, records: renderRecords, flip: renderFlip, value: renderValue, snap: renderSnap, insights: renderInsights, market: renderMarket, prices: renderPrices, map: renderMap, discover: renderDiscover, add: renderAdd, settings: renderSettings };
 let current = '';
 let cleanup = null;
 
@@ -38,12 +39,12 @@ function route() {
   show(target);
 }
 
-const GUEST_BLOCKED = ['snap', 'add', 'discover', 'settings', 'market'];
+const GUEST_BLOCKED = ['snap', 'add', 'discover', 'settings', 'market', 'prices'];
 function show(name) {
   if (state.guest && GUEST_BLOCKED.includes(name)) name = 'overview';
   if (cleanup) { try { cleanup(); } catch { /* ignore */ } cleanup = null; }
   current = name;
-  const tab = { add: 'snap', value: 'overview', market: 'discover' }[name] || name;
+  const tab = { add: 'snap', value: 'overview', market: 'discover', prices: 'overview' }[name] || name;
   for (const a of document.querySelectorAll('#tabs a')) a.classList.toggle('on', a.dataset.tab === tab);
   const r = views[name](view);
   cleanup = typeof r === 'function' ? r : null;
@@ -113,6 +114,7 @@ async function start(fresh) {
   setTimeout(() => enrichAll().then(() => valueAll()), state.guest ? 1500 : 4000);
   setTimeout(() => originsAll().catch(() => {}), 9000);
   if (!state.guest) setTimeout(() => marketAll().catch(() => {}).then(() => publishSummary().catch((e) => console.warn('publish', e.message))), 60000);
+  if (!state.guest) restoreHistory().catch(() => {});
   if (!state.guest) setTimeout(() => publishSummary().catch((e) => console.warn('publish', e.message)), 20000);
 }
 
