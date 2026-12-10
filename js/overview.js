@@ -1,4 +1,4 @@
-import { state, esc, fmtInt, countBy, money, fieldByName, noteValue, enrichCoverage, on, valueOf, collectionP75 } from './core.js';
+import { state, esc, fmtInt, countBy, money, fieldByName, noteValue, enrichCoverage, on, valueOf, collectionP75, collectionValue } from './core.js';
 
 function bars(rows, total, { link } = {}) {
   if (!rows.length) return '<p class="muted small">Nothing yet.</p>';
@@ -31,7 +31,6 @@ function draw(el) {
   const years = items.map((i) => i.year).filter(Boolean);
   const decadeMap = countBy(items.filter((i) => i.year), (i) => Math.floor(i.year / 10) * 10).sort((a, b) => a[0] - b[0]);
   const undated = n - years.length;
-  const median = years.length ? years.sort((a, b) => a - b)[Math.floor(years.length / 2)] : null;
   const addedByYear = countBy(items.filter((i) => i.added), (i) => i.added.slice(0, 4)).sort((a, b) => a[0] - b[0]);
 
   const mc = fieldByName('Media Condition');
@@ -64,11 +63,10 @@ function draw(el) {
       ${wall.length ? `<div class="coverwall">${wall.map((i) => `<a href="#r-${i.instance}" title="${esc(i.artist)} – ${esc(i.title)}"><img src="${esc(i.thumb)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}
     </div>
     <div class="stats">
-      ${state.guest ? '' : `<div class="stat value"><b>${v ? esc(money(collectionP75(v))) : '—'}</b><span>Collection value, est. 75th percentile${v ? `<br>Discogs median ${esc(v.median)} · range ${esc(v.minimum)} to ${esc(v.maximum)}` : ''}<br><a href="#prices" style="color:inherit;font-weight:600">Price trends ›</a></span></div>`}
+      ${state.guest ? '' : `${(() => { const cv = collectionValue(); return `<div class="stat value"><b>${cv.value ? esc(money(cv.value)) : '—'}</b><span>Collection value, est. 75th percentile${cv.basis === 'discogs' ? `<br>Preliminary: ${fmtInt(cv.priced)} of ${fmtInt(cv.total)} records priced so far` : ''}`; })()}<br><a href="#prices" style="color:inherit;font-weight:600">Price trends ›</a></span></div>`}
       <div class="stat"><b>${fmtInt(n)}</b><span>Records</span></div>
       <div class="stat"><b>${fmtInt(artists.length)}</b><span>Artists</span></div>
       <div class="stat"><b>${fmtInt(labels.length)}</b><span>Labels</span></div>
-      <div class="stat"><b>${median || '—'}</b><span>Median release year</span></div>
       <div class="stat"><b>${fmtInt(styles.length)}</b><span>Styles</span></div>
     </div>
 

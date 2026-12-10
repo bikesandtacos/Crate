@@ -110,15 +110,15 @@ export function renderPrices(el) {
         ${v.error ? `<p class="small err" style="margin:6px 0 0">${esc(v.error)}</p>` : ''}
       </div>
       <div class="stats">
-        <div class="stat value"><b>${money(tot)}</b><span>Priced records, ${fmtInt(rows.length)} of ${fmtInt(state.items.length)}</span></div>
+        <div class="stat value"><b>${money(tot)}</b><span>Collection value, est. 75th percentile · ${fmtInt(rows.length)} of ${fmtInt(state.items.length)} records priced</span></div>
         <div class="stat"><b class="${cls(dTot)}">${n > 1 ? signed(dTot) : '—'}</b><span>vs last month${n > 1 ? ` (${signedPct(pct(a.totals[n - 2], tot))})` : ''}</span></div>
         <div class="stat"><b class="${cls(dFirst)}">${n > 2 ? signed(dFirst) : '—'}</b><span>since ${first ? monthLabel(first.month) : 'start'}</span></div>
-        <div class="stat"><b>${last && last.median ? money(last.median + (last.max - last.median) / 2) : '—'}</b><span>Discogs range, 75% point (median ${last && last.median ? money(last.median) : '—'})</span></div>
+        <div class="stat"><b>${fmtInt(n)}</b><span>month${n === 1 ? '' : 's'} tracked</span></div>
       </div>
 
       <h2 class="sec-h">Trend</h2>
       ${n >= 2 ? `<div class="fig" style="min-height:240px;height:280px"><svg id="pr-trend" role="img" aria-label="Collection value by month"></svg></div>
-        <p class="legend small" style="margin-top:8px"><span><i style="background:var(--ink)"></i>Your records, priced</span><span><i style="background:var(--red)"></i>Discogs range, 75% point</span><span><i style="background:var(--chip)"></i>Discogs low–high range</span></p>`
+        <p class="legend small" style="margin-top:8px"><span><i style="background:var(--red)"></i>Collection value, est. 75th percentile (sum of every priced record)</span></p>`
         : '<p class="card muted small">The trend line starts with next month’s snapshot. Open Crate in January and it will draw the first change.</p>'}
 
       ${ev.length ? `<h2 class="sec-h">Notable changes this month</h2><ul class="events">${ev.map((e) => `<li>${esc(e.t)}</li>`).join('')}</ul>` : ''}
@@ -147,9 +147,8 @@ export function renderPrices(el) {
 
     const tr = el.querySelector('#pr-trend');
     if (tr) cleanups.push(lineChart(tr, labels, [
-      { label: 'Priced', color: 'var(--ink)', values: a.totals },
-      { label: 'Discogs 75%', color: 'var(--red)', values: hist.map((h) => (h.median ? h.median + ((h.max || h.median) - h.median) / 2 : null)) },
-    ], { band: { lo: hist.map((h) => h.min || null), hi: hist.map((h) => h.max || null) } }));
+      { label: 'Collection value (est. 75th percentile)', color: 'var(--red)', values: a.totals },
+    ]));
 
     el.querySelector('#pr-sort').value = ui.sort;
     const list = el.querySelector('#pr-list');

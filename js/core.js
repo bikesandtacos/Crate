@@ -403,3 +403,13 @@ export async function snapshotValue() {
   await saveMonthHistory(hist);
   emit('history');
 }
+
+// Headline collection value on the 75th-percentile method: sum of each record's estimate.
+// Until most records are priced, fall back to the 75% point of Discogs' collection range.
+export function collectionValue() {
+  let sum = 0; let n = 0;
+  for (const i of state.items) { const v = valueOf(i, 'suggested') || valueOf(i, 'lowest'); if (v) { sum += v.value; n++; } }
+  const share = state.items.length ? n / state.items.length : 0;
+  if (share >= 0.9 || !state.value) return { value: sum, priced: n, total: state.items.length, basis: 'records' };
+  return { value: collectionP75(state.value), priced: n, total: state.items.length, basis: 'discogs' };
+}
