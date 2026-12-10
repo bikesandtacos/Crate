@@ -1,4 +1,4 @@
-import { state, esc, fmtInt, countBy, money, fieldByName, noteValue, enrichCoverage, on, valueOf } from './core.js';
+import { state, esc, fmtInt, countBy, money, fieldByName, noteValue, enrichCoverage, on, valueOf, collectionP75 } from './core.js';
 
 function bars(rows, total, { link } = {}) {
   if (!rows.length) return '<p class="muted small">Nothing yet.</p>';
@@ -64,7 +64,7 @@ function draw(el) {
       ${wall.length ? `<div class="coverwall">${wall.map((i) => `<a href="#r-${i.instance}" title="${esc(i.artist)} – ${esc(i.title)}"><img src="${esc(i.thumb)}" alt="" loading="lazy"></a>`).join('')}</div>` : ''}
     </div>
     <div class="stats">
-      ${state.guest ? '' : `<div class="stat value"><b>${esc(v ? v.median : '—')}</b><span>Collection value (Discogs median)${v ? `<br>Range ${esc(v.minimum)} to ${esc(v.maximum)}` : ''}<br><a href="#prices" style="color:inherit;font-weight:600">Price trends ›</a></span></div>`}
+      ${state.guest ? '' : `<div class="stat value"><b>${v ? esc(money(collectionP75(v))) : '—'}</b><span>Collection value, est. 75th percentile${v ? `<br>Discogs median ${esc(v.median)} · range ${esc(v.minimum)} to ${esc(v.maximum)}` : ''}<br><a href="#prices" style="color:inherit;font-weight:600">Price trends ›</a></span></div>`}
       <div class="stat"><b>${fmtInt(n)}</b><span>Records</span></div>
       <div class="stat"><b>${fmtInt(artists.length)}</b><span>Artists</span></div>
       <div class="stat"><b>${fmtInt(labels.length)}</b><span>Labels</span></div>
@@ -82,7 +82,7 @@ function draw(el) {
       ${conds.length ? panel('Media condition', bars(conds.slice(0, 9), n)) : ''}
       ${panel('Pressing country', cov.have ? bars(countries.slice(0, 10), det.length) : '<p class="muted small">Loading release data…</p>', covNote)}
       ${panel('Most sought-after', cov.have ? `<div class="mini">${sought.map((x) => `<a href="#r-${x.i.instance}"><img src="${esc(x.i.thumb)}" alt="" loading="lazy"><span>${esc(x.i.title)}<small>${esc(x.i.artist)}</small></span><span class="num">${fmtInt(x.d.community.want)} want · ${fmtInt(x.d.community.have)} have</span></a>`).join('')}</div>` : '<p class="muted small">Loading release data…</p>', 'Ranked by Discogs users wanting it vs. owning it.')}
-      ${panel('Most valuable', valued.length ? `<div class="mini">${pricey.map((x) => `<a href="#r-${x.i.instance}"><img src="${esc(x.i.thumb)}" alt="" loading="lazy"><span>${esc(x.i.title)}<small>${esc(x.i.artist)}</small></span><span class="num">${esc(money(x.v.currency ? { value: x.v.value, currency: x.v.currency } : x.v.value))}</span></a>`).join('')}</div><p style="margin:14px 0 0"><a class="btn" href="#value">See all ${fmtInt(valued.length)} by value</a></p>` : '<p class="muted small">Prices load in the background.</p><p style="margin:0"><a class="btn" href="#value">Open value list</a></p>', useSuggested ? 'Discogs suggested price for your copy’s condition (VG+ if ungraded).' : 'Cheapest copy for sale on Discogs now; suggested prices by condition are loading.')}
+      ${panel('Most valuable', valued.length ? `<div class="mini">${pricey.map((x) => `<a href="#r-${x.i.instance}"><img src="${esc(x.i.thumb)}" alt="" loading="lazy"><span>${esc(x.i.title)}<small>${esc(x.i.artist)}</small></span><span class="num">${esc(money(x.v.currency ? { value: x.v.value, currency: x.v.currency } : x.v.value))}</span></a>`).join('')}</div><p style="margin:14px 0 0"><a class="btn" href="#value">See all ${fmtInt(valued.length)} by value</a></p>` : '<p class="muted small">Prices load in the background.</p><p style="margin:0"><a class="btn" href="#value">Open value list</a></p>', useSuggested ? 'Estimated 75th-percentile value for your copy’s condition (VG+ if ungraded).' : 'Cheapest copy for sale on Discogs now; suggested prices by condition are loading.')}
       ${panel('Added to Discogs by year', bars(addedByYear.slice().reverse().slice(0, 10), 0))}
     </div>
   </section>`;

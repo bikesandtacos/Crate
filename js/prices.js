@@ -102,8 +102,8 @@ export function renderPrices(el) {
     el.innerHTML = `
     <section class="band">
       <p class="small" style="margin:0"><a href="#overview">‹ Overview</a> · <a href="#value">Value list</a></p>
-      <h1>${n > 1 ? `Your records are worth ${money(tot)}, ${dTot >= 0 ? 'up' : 'down'} ${money(Math.abs(dTot))} since ${monthLabel(prev.month)}` : `Price tracking started ${last ? monthLabel(last.month) : 'this month'}`}</h1>
-      <p class="muted">Crate re-prices every record once a month, the first time you open it that month, and keeps a snapshot. Each record is valued at Discogs’ suggested price for its condition (VG+ if ungraded), or the lowest current listing when no suggestion exists.</p>
+      <h1>${n > 1 ? `Your records are worth ${money(tot)}, ${dTot >= 0 ? 'up' : 'down'} ${money(Math.abs(dTot))} since ${monthLabel(prev.month)}` : `Price tracking started ${last ? monthLabel(last.month) : 'this month'}: ${money(tot)} at the 75th percentile`}</h1>
+      <p class="muted">Crate re-prices every record once a month, the first time you open it that month, and keeps a snapshot. Each record is valued at an estimated 75th percentile: halfway between Discogs’ suggested price for its grade and the next grade up (VG+ if ungraded), never below the cheapest copy for sale. When Discogs gives no suggestion, the lowest current listing is used.</p>
       <div class="card" style="padding:12px 16px;margin:12px 0">
         <span class="small">${monthLabel(thisMonth)} pricing: <b>${fmtInt(freshCount)} of ${fmtInt(ids.size)}</b> releases refreshed${v.running ? ` · <span class="spin"></span> updating (${v.done}/${v.total})` : ''}.</span>
         ${!v.running && freshCount < ids.size ? ' <button id="pr-go" style="min-height:34px;margin-left:8px">Refresh now</button>' : ''}
@@ -113,12 +113,12 @@ export function renderPrices(el) {
         <div class="stat value"><b>${money(tot)}</b><span>Priced records, ${fmtInt(rows.length)} of ${fmtInt(state.items.length)}</span></div>
         <div class="stat"><b class="${cls(dTot)}">${n > 1 ? signed(dTot) : '—'}</b><span>vs last month${n > 1 ? ` (${signedPct(pct(a.totals[n - 2], tot))})` : ''}</span></div>
         <div class="stat"><b class="${cls(dFirst)}">${n > 2 ? signed(dFirst) : '—'}</b><span>since ${first ? monthLabel(first.month) : 'start'}</span></div>
-        <div class="stat"><b>${last && last.median ? money(last.median) : '—'}</b><span>Discogs median estimate</span></div>
+        <div class="stat"><b>${last && last.median ? money(last.median + (last.max - last.median) / 2) : '—'}</b><span>Discogs range, 75% point (median ${last && last.median ? money(last.median) : '—'})</span></div>
       </div>
 
       <h2 class="sec-h">Trend</h2>
       ${n >= 2 ? `<div class="fig" style="min-height:240px;height:280px"><svg id="pr-trend" role="img" aria-label="Collection value by month"></svg></div>
-        <p class="legend small" style="margin-top:8px"><span><i style="background:var(--ink)"></i>Your records, priced</span><span><i style="background:var(--red)"></i>Discogs median estimate</span><span><i style="background:var(--chip)"></i>Discogs low–high range</span></p>`
+        <p class="legend small" style="margin-top:8px"><span><i style="background:var(--ink)"></i>Your records, priced</span><span><i style="background:var(--red)"></i>Discogs range, 75% point</span><span><i style="background:var(--chip)"></i>Discogs low–high range</span></p>`
         : '<p class="card muted small">The trend line starts with next month’s snapshot. Open Crate in January and it will draw the first change.</p>'}
 
       ${ev.length ? `<h2 class="sec-h">Notable changes this month</h2><ul class="events">${ev.map((e) => `<li>${esc(e.t)}</li>`).join('')}</ul>` : ''}
@@ -148,7 +148,7 @@ export function renderPrices(el) {
     const tr = el.querySelector('#pr-trend');
     if (tr) cleanups.push(lineChart(tr, labels, [
       { label: 'Priced', color: 'var(--ink)', values: a.totals },
-      { label: 'Median', color: 'var(--red)', values: hist.map((h) => h.median || null) },
+      { label: 'Discogs 75%', color: 'var(--red)', values: hist.map((h) => (h.median ? h.median + ((h.max || h.median) - h.median) / 2 : null)) },
     ], { band: { lo: hist.map((h) => h.min || null), hi: hist.map((h) => h.max || null) } }));
 
     el.querySelector('#pr-sort').value = ui.sort;

@@ -1,4 +1,4 @@
-import { state, esc, fmtInt, money, on, valueOf, valueAll, stopValue, enrichAll, enrichCoverage, shortCond, valueHistory } from './core.js';
+import { state, esc, fmtInt, money, on, collectionP75, valueOf, valueAll, stopValue, enrichAll, enrichCoverage, shortCond, valueHistory } from './core.js';
 
 const ui = { metric: 'suggested', dir: 'desc', q: '' };
 
@@ -10,11 +10,11 @@ export function renderValue(el) {
   <section class="band">
     <p class="small" style="margin:0"><a href="#overview">‹ Overview</a>${state.guest ? '' : ' · <a href="#prices">Price trends</a>'}</p>
     <h1>${state.guest ? 'Records by market price' : 'What your records are worth'}</h1>
-    <p class="muted">${v ? `Discogs values the whole collection at <b>${esc(v.minimum)}</b> to <b>${esc(v.maximum)}</b>, with a median of <b>${esc(v.median)}</b>. ` : ''}Below is each record, priced one of two ways.</p>
+    <p class="muted">${v ? `Estimated 75th-percentile value of the whole collection: <b>${esc(money(collectionP75(v)))}</b> (Discogs range ${esc(v.minimum)} to ${esc(v.maximum)}, median ${esc(v.median)}). ` : ''}Below is each record, priced one of two ways.</p>
     ${state.guest ? '' : '<div class="card" id="v-hist" style="margin:14px 0"></div>'}
     <div class="vtools">
       <select id="v-metric" aria-label="Price basis" ${state.guest ? 'hidden' : ''}>
-        <option value="suggested">Suggested price for your copy's condition</option>
+        <option value="suggested">Estimated market value (75th percentile)</option>
         <option value="lowest">Lowest price listed for sale now</option>
       </select>
       <select id="v-dir" aria-label="Sort order"><option value="desc">Most valuable first</option><option value="asc">Least valuable first</option></select>
@@ -34,7 +34,7 @@ export function renderValue(el) {
       const ids = new Set(state.items.map((i) => i.id));
       let have = 0; for (const id of ids) if (state.prices.has(id)) have++;
       if (s.error) { status.innerHTML = `<p class="small err" style="margin:0">${esc(s.error)}</p>`; return; }
-      if (have >= ids.size) { status.innerHTML = '<span class="small muted">Suggested prices loaded for every release. They come from Discogs’ recent sales, by condition. Ungraded copies are priced as VG+.</span>'; return; }
+      if (have >= ids.size) { status.innerHTML = '<span class="small muted">Prices loaded for every release. Each record’s value is an estimated 75th percentile: halfway between Discogs’ suggested price for its grade and the next grade up, never below the cheapest copy for sale now. Ungraded copies are treated as VG+.</span>'; return; }
       status.innerHTML = `<div class="row" style="justify-content:space-between"><span class="small"><b>Prices for ${fmtInt(have)} of ${fmtInt(ids.size)} releases.</b> ${s.running ? `Loading the rest, about ${Math.ceil((ids.size - have) / 55)} min.` : ''}</span>
         ${s.running ? '<button id="v-stop">Pause</button>' : '<button class="primary" id="v-go">Load prices</button>'}</div>
         <div class="progress"><i style="width:${((have / Math.max(1, ids.size)) * 100).toFixed(1)}%"></i></div>`;
@@ -65,7 +65,7 @@ export function renderValue(el) {
       <span class="rk">${n + 1}</span>
       ${i.thumb ? `<img src="${esc(i.thumb)}" alt="" loading="lazy">` : '<span class="noimg"></span>'}
       <span><span class="t">${esc(i.title)}</span><span class="m">${esc([i.artist, i.year || '', i.labels[0] ? i.labels[0].catno : ''].filter(Boolean).join(' · '))}</span></span>
-      <span class="val">${esc(money(v.currency ? { value: v.value, currency: v.currency } : v.value))}${ui.metric === 'suggested' ? `<small>${esc(shortCond(v.cond))}${v.assumed ? ' assumed' : ''}</small>` : ''}</span>
+      <span class="val">${esc(money(v.currency ? { value: v.value, currency: v.currency } : v.value))}${ui.metric === 'suggested' ? `<small>${v.floored ? 'lowest listing' : `${esc(shortCond(v.cond))}${v.assumed ? ' assumed' : ''} · p75`}</small>` : ''}</span>
     </a></li>`).join('') || '<li class="muted small">No prices yet. They load in the background; tap Load above to start.</li>';
   };
 

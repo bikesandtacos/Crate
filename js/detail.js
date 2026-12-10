@@ -283,7 +283,7 @@ async function priceHistory(item) {
   box.hidden = false;
   box.innerHTML = `<h2>Price history</h2>
     <p class="small">${hist.length > 1 ? `Now ${esc(money(cur))}, ${cur >= firstV ? 'up' : 'down'} ${esc(money(Math.abs(cur - firstV)))} since ${esc(monthLabel(hist[0].month))}.` : `Tracking since ${esc(monthLabel(hist[0].month))}: ${esc(money(cur))}. The line appears after next month’s snapshot.`}</p>
-    ${hist.length > 1 ? '<div class="fig" style="min-height:170px;height:180px"><svg id="ph-svg"></svg></div><p class="legend small"><span><i style="background:var(--ink)"></i>Suggested for your condition</span><span><i style="background:var(--red)"></i>Lowest listed</span></p>' : ''}
+    ${hist.length > 1 ? '<div class="fig" style="min-height:170px;height:180px"><svg id="ph-svg"></svg></div><p class="legend small"><span><i style="background:var(--ink)"></i>Est. 75th percentile</span><span><i style="background:var(--red)"></i>Lowest listed</span></p>' : ''}
     <p class="small" style="margin:6px 0 0"><a href="#prices">All price trends ›</a></p>`;
   const svg = box.querySelector('#ph-svg');
   if (phCleanup) phCleanup();

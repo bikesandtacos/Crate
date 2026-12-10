@@ -273,7 +273,8 @@ export async function valueAll() {
   v.running = false;
   emit('value');
   // Without seller settings Discogs gives no suggested prices; track lowest listings instead.
-  if (v.error && !state.prices.size) await lowestAll();
+  // Lowest listings are refreshed monthly too: they set the floor under each estimate.
+  await lowestAll();
   snapshotValue().catch(() => {});
 }
 
@@ -312,7 +313,24 @@ export function valueOf(item, metric) {
   const key = cond && c.data[cond] ? cond : DEFAULT_COND;
   const p = c.data[key];
   if (!p || typeof p.value !== 'number') return null;
-  return { value: p.value, currency: p.currency, assumed: key !== cond, cond: key };
+  // ~75th percentile: halfway from this grade's suggestion to the next grade up,
+  // floored at the cheapest copy for sale right now.
+  const idx = GRADES.indexOf(key);
+  const up = idx > 0 ? c.data[GRADES[idx - 1]] : null;
+  let est = up && typeof up.value === 'number' && up.value > p.value ? (p.value + up.value) / 2 : p.value;
+  const d = state.details.get(item.id);
+  const floor = d && typeof d.lowest_price === 'number' ? d.lowest_price : null;
+  const floored = floor != null && floor > est;
+  if (floored) est = floor;
+  return { value: Math.round(est * 100) / 100, currency: p.currency, assumed: key !== cond, cond: key, base: p.value, floored };
+}
+export const GRADES = ['Mint (M)', 'Near Mint (NM or M-)', 'Very Good Plus (VG+)', 'Very Good (VG)', 'Good Plus (G+)', 'Good (G)', 'Fair (F)', 'Poor (P)'];
+// Collection-level ~75th percentile from Discogs' low/median/high.
+export function collectionP75(v) {
+  if (!v) return null;
+  const n = (x) => (typeof x === 'number' ? x : Number(String(x || '').replace(/[^0-9.]/g, '')) || 0);
+  const med = n(v.median); const max = n(v.maximum);
+  return med ? med + (max - med) / 2 : null;
 }
 
 // ---------- turntable play log ----------
